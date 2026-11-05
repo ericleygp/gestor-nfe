@@ -1,0 +1,566 @@
+const $ = selector => document.querySelector(selector);
+const invoiceDialog = $('#invoiceDialog');
+let currentInvoice = null;
+let invoices = [];
+let payments = [];
+let pendingPaymentReviewToken = '';
+
+function money(cents) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((Number(cents) || 0) / 100);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function datePt(value) {
+  if (!value) return '—';
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.valueOf()) ? escapeHtml(value) : new Intl.DateTimeFormat('pt-BR').format(date);
+}
+
+function paymentLabel(value) {
+  const methods = {
+    '01': 'Dinheiro', '02': 'Cheque', '03': 'Cartão crédito', '04': 'Cartão débito',
+    '05': 'Crédito loja', '10': 'Vale alimentação', '11': 'Vale refeição', '12': 'Vale presente',
+    '13': 'Vale combustível', '14': 'Duplicata mercantil', '15': 'Boleto', '16': 'Depósito', '17': 'PIX',
+    '18': 'Transferência', '19': 'Fidelidade', '90': 'Sem pagamento', '99': 'Outros'
+  };
+  return methods[value] || value || 'Pagamento';
+}
+
+function isBoletoPayment(payment) {
+  const method = String(payment.payment_method || '').toLocaleLowerCase('pt-BR');
+  return payment.origin === 'dda' || payment.origin === 'pdf' || ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
+}
+
+function isPrintableBoleto(payment) {
+  const method = String(payment.payment_method || '').toLocaleLowerCase('pt-BR');
+  return payment.origin === 'dda' || ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
+}
+
+function toast(message, error = false) {
+  const element = $('#toast');
+  element.textContent = message;
+  element.className = `toast show${error ? ' error' : ''}`;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => element.className = 'toast', 3800);
+}
+
+function renderInvoice(invoice) {
+  const products = invoice.items.length
+    ? invoice.items.slice(0, 3).map(item => `<div>${escapeHtml(item.description)} <span class="muted">(${Number(item.quantity || 0)} ${escapeHtml(item.unit || '')} · ${money(item.total_cents)})</span></div>`).join('')
+    : '<span class="muted">Produtos não disponíveis</span>';
+  const payments = invoice.payments.length
+    ? invoice.payments.slice(0, 3).map(payment => {
+      const dateText = payment.paid_date
+        ? `Pago em ${datePt(payment.paid_date)}`
+        : (payment.due_date ? `Vence ${datePt(payment.due_date)}` : 'Data não informada');
+      return `<div>${escapeHtml(paymentLabel(payment.payment_method))} · ${money(payment.amount_cents)} <span class="${payment.paid_date ? 'paid' : 'unpaid'}">(${dateText})</span></div>`;
+    }).join('')
+    : '<span class="muted">Pagamento não informado</span>';
+  return `<tr data-key="${escapeHtml(invoice.accessKey)}">
+    <td><div class="invoice-title">NF-e ${escapeHtml(invoice.invoiceNumber || '—')} · ${escapeHtml(invoice.issuerName || 'Emitente não informado')}</div>
+      <div class="invoice-sub">${invoice.recipientName ? `Destinatário: ${escapeHtml(invoice.recipientName)}<br>` : ''}${escapeHtml(invoice.accessKey)}</div></td>
+    <td>${datePt(invoice.issueDate)}</td><td class="product-lines">${products}</td>
+    <td class="payment-lines">${payments}${invoice.payments.length > 3 ? `<div class="muted">+ ${invoice.payments.length - 3} parcela(s)</div>` : ''}</td>
+    <td class="align-right amount">${money(invoice.totalCents)}</td></tr>`;
+}
+
+async function refresh() {
+  invoices = await window.gestorNfe.listInvoices($('#searchInput').value);
+  $('#invoiceRows').innerHTML = invoices.map(renderInvoice).join('');
+  $('#emptyState').style.display = invoices.length ? 'none' : 'block';
+  $('#invoiceRows').parentElement.style.display = invoices.length ? 'table' : 'none';
+  const summary = await window.gestorNfe.getSummary();
+  $('#invoiceCount').textContent = Number(summary.invoice_count).toLocaleString('pt-BR');
+  $('#invoiceValue').textContent = money(summary.total_cents);
+  const analytics = await window.gestorNfe.getDashboardAnalytics();
+  $('#dueSoonValue').textContent = money(analytics.dueSoon.totalCents + analytics.overdue.totalCents);
+  $('#dueSoonCount').textContent = `${analytics.overdue.count} atrasado(s) · ${analytics.dueSoon.count} vencem em até 30 dias`;
+  renderDashboard(analytics);
+  await refreshPayments();
+}
+
+async function refreshPayments() {
+  payments = await window.gestorNfe.listPayments();
+  populatePaymentMethodFilter();
+  const statusFilter = $('#paymentStatusFilter').value;
+  const methodFilter = $('#paymentMethodFilter').value;
+  const search = $('#paymentSearch').value.trim().toLocaleLowerCase('pt-BR');
+  const dueDateFrom = $('#paymentDueDateFrom').value;
+  const dueDateTo = $('#paymentDueDateTo').value;
+  const filteredPayments = payments.filter(payment => {
+    const isPaid = Boolean(payment.paid_date);
+    const hasDueDate = Boolean(payment.due_date);
+    const needsReview = payment.origin === 'dda' && payment.reconciliation_status === 'review';
+    const matchesStatus = statusFilter === 'all' ||
+      (statusFilter === 'paid' && isPaid) ||
+      (statusFilter === 'pending' && !isPaid && hasDueDate && !needsReview) ||
+      (statusFilter === 'undated' && !isPaid && !hasDueDate);
+    const matchesMethod = methodFilter === 'all' || payment.payment_method === methodFilter;
+    const matchesDueDate = (!dueDateFrom && !dueDateTo) ||
+      (hasDueDate && (!dueDateFrom || payment.due_date >= dueDateFrom) &&
+        (!dueDateTo || payment.due_date <= dueDateTo));
+    const searchText = `${payment.issuer_name} ${payment.invoice_number} ${payment.access_key} ${payment.payment_method}`.toLocaleLowerCase('pt-BR');
+    return matchesStatus && matchesMethod && matchesDueDate && (!search || searchText.includes(search));
+  });
+  const paid = payments.filter(payment => payment.paid_date);
+  const pending = payments.filter(payment => !payment.paid_date && payment.due_date &&
+    !(payment.origin === 'dda' && payment.reconciliation_status === 'review'));
+  const undated = payments.filter(payment => !payment.paid_date && !payment.due_date);
+  $('#pendingPaymentsTotal').textContent = money(pending.reduce((total, item) => total + item.amount_cents, 0));
+  $('#pendingPaymentsCount').textContent = `${pending.length} pagamento(s)`;
+  $('#paidPaymentsTotal').textContent = money(paid.reduce((total, item) => total + item.amount_cents, 0));
+  $('#paidPaymentsCount').textContent = `${paid.length} pagamento(s)`;
+  $('#undatedPaymentsTotal').textContent = money(undated.reduce((total, item) => total + item.amount_cents, 0));
+  $('#undatedPaymentsCount').textContent = `${undated.length} sem vencimento no XML`;
+  const payToday = payments.filter(payment => payment.pay_today && !payment.paid_date);
+  $('#payTodayTotal').textContent = money(payToday.reduce((total, item) => total + item.amount_cents, 0));
+  $('#payTodayCount').textContent = `${payToday.length} boleto(s) selecionado(s) · todos os resultados`;
+  $('#paymentRows').innerHTML = filteredPayments.map(renderPayment).join('');
+  $('#paymentsEmptyState').style.display = filteredPayments.length ? 'none' : 'block';
+  $('#paymentRows').closest('table').style.display = filteredPayments.length ? 'table' : 'none';
+}
+
+function populatePaymentMethodFilter() {
+  const select = $('#paymentMethodFilter');
+  const selectedMethod = select.value;
+  const methods = [...new Set(payments.map(payment => payment.payment_method).filter(Boolean))]
+    .sort((first, second) => paymentLabel(first).localeCompare(paymentLabel(second), 'pt-BR'));
+  select.innerHTML = '<option value="all">Todas as formas</option>' +
+    methods.map(method => `<option value="${escapeHtml(method)}">${escapeHtml(paymentLabel(method))}</option>`).join('');
+  select.value = methods.includes(selectedMethod) ? selectedMethod : 'all';
+}
+
+function renderPayment(payment) {
+  const isPaid = Boolean(payment.paid_date);
+  const hasDueDate = Boolean(payment.due_date);
+  const needsReview = payment.origin === 'dda' && payment.reconciliation_status === 'review';
+  const invoiceTitle = payment.origin === 'pdf'
+    ? payment.issuer_name
+    : `NF-e ${payment.invoice_number || '—'} · ${payment.issuer_name || 'Emitente não informado'}`;
+  const installment = payment.installment_number ? ` · Parcela ${payment.installment_number}` : '';
+  const status = isPaid ? 'Pago' : (needsReview ? 'Revisar conciliação' :
+    (hasDueDate ? 'Pendente' : 'Vencimento não informado'));
+  const statusClass = isPaid ? 'paid' : (needsReview ? 'undated' : (hasDueDate ? 'pending' : 'undated'));
+  const action = needsReview ? '' : `<button class="payment-toggle ${isPaid ? 'undo' : ''}" type="button" data-payment-id="${payment.id}" data-paid="${isPaid}" aria-label="${isPaid ? 'Desfazer pagamento' : 'Marcar pagamento como pago'}">${isPaid ? 'Desfazer' : 'Marcar pago'}</button>`;
+  const deleteAction = isBoletoPayment(payment)
+    ? `<button class="payment-delete" type="button" data-delete-payment-id="${payment.id}" aria-label="Excluir documento de pagamento">Excluir</button>`
+    : '';
+  const printedFlag = isPrintableBoleto(payment)
+    ? `<label class="printed-flag"><input type="checkbox" data-printed-payment-id="${payment.id}" ${payment.is_printed ? 'checked' : ''} aria-label="${payment.is_printed ? 'Boleto impresso' : 'Boleto ainda não impresso'}"><span>${payment.is_printed ? 'Sim' : 'Não'}</span></label>`
+    : '<span class="muted">—</span>';
+  const canSelectForToday = isPrintableBoleto(payment) &&
+    !(payment.origin === 'dda' && payment.reconciliation_status === 'review');
+  const payTodayFlag = canSelectForToday
+    ? `<label class="printed-flag"><input type="checkbox" data-pay-today-payment-id="${payment.id}" ${payment.pay_today && !isPaid ? 'checked' : ''} ${isPaid ? 'disabled' : ''} aria-label="${payment.pay_today && !isPaid ? 'Remover da seleção para pagar hoje' : 'Selecionar para pagar hoje'}"><span>${payment.pay_today && !isPaid ? 'Sim' : 'Não'}</span></label>`
+    : '<span class="muted">—</span>';
+  const secondary = payment.origin === 'pdf'
+    ? `${payment.document_number ? `Doc. ${escapeHtml(payment.document_number)} · ` : ''}PDF anexado`
+    : payment.origin === 'dda'
+    ? `${payment.document_number ? `Doc. ${escapeHtml(payment.document_number)}` : 'Conta DDA'}${payment.bank_name ? ` · ${escapeHtml(payment.bank_name)}` : ''}${payment.limit_date ? ` · Limite ${datePt(payment.limit_date)}` : ''}`
+    : escapeHtml(payment.access_key);
+  const openPdfAction = payment.origin === 'pdf'
+    ? `<button class="payment-open-pdf" type="button" data-open-payment-pdf="${payment.id}">Abrir PDF</button>`
+    : '';
+  return `<tr class="payment-row" data-payment-key="${escapeHtml(payment.access_key)}">
+    <td class="payment-date">${hasDueDate ? datePt(payment.due_date) : 'Não informado'}</td>
+    <td><div class="invoice-title">${escapeHtml(payment.origin === 'dda' ? payment.issuer_name : invoiceTitle)}</div><div class="invoice-sub">${secondary}</div></td>
+    <td>${escapeHtml(paymentLabel(payment.payment_method))}${escapeHtml(installment)}</td>
+    <td>${payTodayFlag}</td>
+    <td>${printedFlag}</td>
+    <td class="align-right amount">${money(payment.amount_cents)}</td>
+    <td>${isPaid ? datePt(payment.paid_date) : '—'}</td>
+    <td><span class="payment-status ${statusClass}">${status}</span></td>
+    <td><div class="payment-actions">${openPdfAction}${action}${deleteAction}</div></td>
+  </tr>`;
+}
+
+function renderDashboard(analytics) {
+  const maxMonth = Math.max(1, ...analytics.months.map(item => item.totalCents));
+  $('#monthlyChart').innerHTML = analytics.months.map(item => `
+    <div class="month-column" title="${escapeHtml(item.invoiceCount)} NF-e">
+      <span class="month-value">${item.totalCents ? escapeHtml(money(item.totalCents)) : '—'}</span>
+      <div class="month-track"><div class="month-bar" style="height:${Math.max(2, item.totalCents / maxMonth * 100)}%"></div></div>
+      <span class="month-label">${escapeHtml(item.label)}</span>
+    </div>`).join('');
+  renderRankList('#issuerChart', analytics.byIssuer, item => money(item.totalCents),
+    item => `${item.invoiceCount} NF-e`, item => item.totalCents);
+  renderRankList('#paymentChart', analytics.byPayment, item => money(item.totalCents),
+    item => paymentLabel(item.label), item => item.totalCents);
+  renderRankList('#productChart', analytics.topProducts, item => `${item.quantity} un.`,
+    item => money(item.totalCents), item => item.quantity);
+}
+
+function renderRankList(selector, items, valueLabel, detailLabel, metric) {
+  const maximum = Math.max(1, ...items.map(metric));
+  $(selector).innerHTML = items.length ? items.map(item => {
+    const value = metric(item);
+    return `<div class="rank-item">
+      <div class="rank-copy"><strong title="${escapeHtml(item.label)}">${escapeHtml(item.label || 'Não informado')}</strong>
+        <span>${escapeHtml(detailLabel(item))}</span></div>
+      <span class="rank-value">${escapeHtml(valueLabel(item))}</span>
+      <div class="rank-track"><div class="rank-bar" style="width:${Math.max(3, value / maximum * 100)}%"></div></div>
+    </div>`;
+  }).join('') : '<div class="chart-empty">Importe XMLs para ver esta análise.</div>';
+}
+
+function renderRepositoryStatus(status) {
+  $('#repositoryPath').textContent = status.path || 'Pasta ainda não configurada';
+  $('#repositoryResult').textContent = `${status.imported} importado(s) · ${status.waiting} aguardando NF-e · ${status.skipped} ignorado(s) · ${status.errors} erro(s). Verificação a cada 10 segundos.`;
+  $('#repositoryErrors').textContent = status.recentErrors
+    .map(error => `${error.file_path.split(/[\\/]/).pop()}: ${error.message}`)
+    .join(' | ');
+}
+
+async function refreshRepositoryStatus() {
+  renderRepositoryStatus(await window.gestorNfe.getRepositoryStatus());
+}
+
+function centsFromInput(value) {
+  const normalized = String(value || '').trim().replace(/\./g, '').replace(',', '.');
+  const number = Number(normalized);
+  if (!Number.isFinite(number) || number < 0) throw new Error(`Valor monetário inválido: ${value}`);
+  return Math.round(number * 100);
+}
+
+function linesFromText(text, kind) {
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  return lines.map(line => {
+    const fields = line.split('|').map(field => field.trim());
+    if (kind === 'item') {
+      if (!fields[0]) throw new Error('Cada produto precisa de uma descrição.');
+      return { description: fields[0], quantity: Number(fields[1] || 0), unit: fields[2] || '', totalCents: centsFromInput(fields[3] || '0') };
+    }
+    return {
+      paymentMethod: fields[0] || 'Pagamento',
+      amountCents: centsFromInput(fields[1] || '0'),
+      dueDate: fields[2] || '',
+      paidDate: fields[3] || ''
+    };
+  });
+}
+
+function populateForm(invoice) {
+  currentInvoice = invoice;
+  $('#dialogTitle').textContent = invoice ? `Editar NF-e ${invoice.invoiceNumber || ''}` : 'Nova nota fiscal';
+  $('#invoiceKey').value = invoice?.accessKey || '';
+  $('#invoiceIssuer').value = invoice?.issuerName || '';
+  $('#invoiceTaxId').value = invoice?.issuerTaxId || '';
+  $('#invoiceRecipient').value = invoice?.recipientName || '';
+  $('#invoiceNumber').value = invoice?.invoiceNumber || '';
+  $('#invoiceDate').value = invoice?.issueDate || '';
+  $('#invoiceTotal').value = invoice ? (invoice.totalCents / 100).toFixed(2).replace('.', ',') : '';
+  $('#invoiceItems').value = (invoice?.items || []).map(item =>
+    `${item.description} | ${item.quantity} | ${item.unit} | ${(item.total_cents / 100).toFixed(2).replace('.', ',')}`).join('\n');
+  $('#invoicePayments').value = (invoice?.payments || []).map(payment =>
+    `${payment.payment_method} | ${(payment.amount_cents / 100).toFixed(2).replace('.', ',')} | ${payment.due_date || ''} | ${payment.paid_date || ''}`).join('\n');
+  $('#attachmentStatus').textContent = invoice?.attachments?.length ? `${invoice.attachments.length} anexo(s) vinculado(s)` : '';
+  $('#attachPdf').disabled = !invoice;
+  $('#openPdf').disabled = !invoice?.attachments?.length;
+  invoiceDialog.showModal();
+}
+
+$('#newButton').addEventListener('click', () => populateForm(null));
+$('#closeDialog').addEventListener('click', () => invoiceDialog.close());
+$('#cancelDialog').addEventListener('click', () => invoiceDialog.close());
+$('#invoiceRows').addEventListener('click', event => {
+  const row = event.target.closest('tr[data-key]');
+  if (row) populateForm(invoices.find(invoice => invoice.accessKey === row.dataset.key));
+});
+$('#paymentRows').addEventListener('click', event => {
+  if (event.target.closest('label.printed-flag, input[data-printed-payment-id], input[data-pay-today-payment-id]')) {
+    event.stopPropagation();
+    return;
+  }
+  const openPdfButton = event.target.closest('button[data-open-payment-pdf]');
+  if (openPdfButton) {
+    event.stopPropagation();
+    window.gestorNfe.openPaymentPdf(Number(openPdfButton.dataset.openPaymentPdf))
+      .catch(error => toast(error.message, true));
+    return;
+  }
+  const deleteButton = event.target.closest('button[data-delete-payment-id]');
+  if (deleteButton) {
+    event.stopPropagation();
+    const paymentId = Number(deleteButton.dataset.deletePaymentId);
+    const payment = payments.find(item => item.id === paymentId);
+    if (!payment || !window.confirm(`Excluir o documento de pagamento (${payment.payment_method}) de ${payment.issuer_name} no valor de ${money(payment.amount_cents)}? Ele será removido da lista e não voltará a aparecer ao importar os mesmos dados.`)) return;
+    deleteButton.disabled = true;
+    window.gestorNfe.deletePayment(paymentId)
+      .then(() => refreshPayments())
+      .then(() => toast('Boleto excluído da lista.'))
+      .catch(error => toast(error.message, true))
+      .finally(() => { deleteButton.disabled = false; });
+    return;
+  }
+  const toggle = event.target.closest('button[data-payment-id]');
+  if (toggle) {
+    event.stopPropagation();
+    const paymentId = Number(toggle.dataset.paymentId);
+    const paid = toggle.dataset.paid !== 'true';
+    toggle.disabled = true;
+    window.gestorNfe.setPaymentPaid(paymentId, paid)
+      .then(() => refreshPayments())
+      .then(() => toast(paid ? 'Pagamento marcado como pago com a data de hoje.' : 'Pagamento voltou para pendente.'))
+      .catch(error => toast(error.message, true))
+      .finally(() => { toggle.disabled = false; });
+    return;
+  }
+  const row = event.target.closest('tr[data-payment-key]');
+  if (!row || !row.dataset.paymentKey) return;
+  window.gestorNfe.listInvoices(row.dataset.paymentKey)
+    .then(matches => {
+      const invoice = matches.find(item => item.accessKey === row.dataset.paymentKey);
+      if (invoice) populateForm(invoice);
+    })
+    .catch(error => toast(error.message, true));
+});
+$('#paymentRows').addEventListener('change', event => {
+  const payTodayCheckbox = event.target.closest('input[data-pay-today-payment-id]');
+  if (payTodayCheckbox) {
+    event.stopPropagation();
+    const paymentId = Number(payTodayCheckbox.dataset.payTodayPaymentId);
+    const selected = payTodayCheckbox.checked;
+    payTodayCheckbox.disabled = true;
+    window.gestorNfe.setPaymentPayToday(paymentId, selected)
+      .then(() => refreshPayments())
+      .then(() => toast(selected ? 'Boleto incluído na soma para pagar hoje.' : 'Boleto removido da soma para pagar hoje.'))
+      .catch(error => {
+        payTodayCheckbox.checked = !selected;
+        toast(error.message, true);
+      })
+      .finally(() => { payTodayCheckbox.disabled = false; });
+    return;
+  }
+  const printedCheckbox = event.target.closest('input[data-printed-payment-id]');
+  if (!printedCheckbox) return;
+  const paymentId = Number(printedCheckbox.dataset.printedPaymentId);
+  const printed = printedCheckbox.checked;
+  printedCheckbox.disabled = true;
+  window.gestorNfe.setPaymentPrinted(paymentId, printed)
+    .then(() => refreshPayments())
+    .then(() => toast(printed ? 'Boleto marcado como impresso.' : 'Boleto marcado como não impresso.'))
+    .catch(error => {
+      printedCheckbox.checked = !printed;
+      toast(error.message, true);
+    })
+    .finally(() => { printedCheckbox.disabled = false; });
+});
+$('#invoiceForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const accessKey = $('#invoiceKey').value.replace(/\s/g, '');
+    if (!/^\d{44}$/.test(accessKey)) throw new Error('A chave de acesso precisa ter 44 dígitos.');
+    const invoice = {
+      accessKey,
+      issuerName: $('#invoiceIssuer').value.trim(),
+      issuerTaxId: $('#invoiceTaxId').value.replace(/\D/g, ''),
+      recipientName: $('#invoiceRecipient').value.trim(),
+      invoiceNumber: $('#invoiceNumber').value.trim(),
+      issueDate: $('#invoiceDate').value,
+      totalCents: $('#invoiceTotal').value.trim()
+        ? centsFromInput($('#invoiceTotal').value)
+        : (currentInvoice ? currentInvoice.totalCents : 0),
+      sourceType: 'manual',
+      items: linesFromText($('#invoiceItems').value, 'item'),
+      payments: linesFromText($('#invoicePayments').value, 'payment')
+    };
+    await window.gestorNfe.saveInvoice(invoice);
+    invoiceDialog.close();
+    await refresh();
+    toast('Nota fiscal salva na base cumulativa.');
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+$('#attachPdf').addEventListener('click', async () => {
+  try {
+    const result = await window.gestorNfe.addAttachment(currentInvoice.accessKey);
+    if (result) {
+      $('#attachmentStatus').textContent = 'PDF anexado.';
+      await refresh();
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+$('#openPdf').addEventListener('click', async () => {
+  try {
+    if (currentInvoice?.attachments?.[0]) {
+      await window.gestorNfe.openAttachment(currentInvoice.attachments[0].file_path);
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+$('#importButton').addEventListener('click', importFiles);
+$('#emptyImport').addEventListener('click', importFiles);
+async function importFiles() {
+  try {
+    const result = await window.gestorNfe.importFiles();
+    if (result.canceled) return;
+    await refresh();
+    const detail = result.errors?.length ? ` ${result.errors.join(' | ')}` : '';
+    toast(`${result.imported} arquivo(s) XML importado(s).${detail}`, Boolean(result.errors?.length));
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+$('#chooseRepository').addEventListener('click', async () => {
+  try {
+    const status = await window.gestorNfe.chooseRepository();
+    if (status) {
+      renderRepositoryStatus(status);
+      await refresh();
+      toast('Pasta de repositório definida; novos XMLs serão importados automaticamente.');
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+$('#openRepository').addEventListener('click', async () => {
+  try {
+    await window.gestorNfe.openRepository();
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+$('#scanRepository').addEventListener('click', async () => {
+  try {
+    const status = await window.gestorNfe.scanRepository();
+    renderRepositoryStatus(status);
+    await refresh();
+    toast('Verificação da pasta concluída.');
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+window.gestorNfe.onRepositoryStatus(status => {
+  renderRepositoryStatus(status);
+  refresh().catch(error => toast(error.message, true));
+});
+
+$('#backupButton').addEventListener('click', async () => {
+  try {
+    if (await window.gestorNfe.exportBackup()) toast('Backup SQLite exportado. Guarde-o em local seguro.');
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+$('#searchInput').addEventListener('input', () => {
+  clearTimeout(refresh.searchTimer);
+  refresh.searchTimer = setTimeout(() => refresh().catch(error => toast(error.message, true)), 180);
+});
+
+$('#navInvoices').addEventListener('click', () => {
+  showSection('invoices');
+});
+$('#navPayments').addEventListener('click', () => {
+  showSection('payments');
+});
+$('#navDashboard').addEventListener('click', () => {
+  showSection('invoices');
+  $('#monthlyChart').closest('.analytics-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+function showSection(section) {
+  const isPayments = section === 'payments';
+  $('#invoiceSection').classList.toggle('hidden', isPayments);
+  $('#paymentsSection').classList.toggle('hidden', !isPayments);
+  $('#navInvoices').classList.toggle('active', !isPayments);
+  $('#navPayments').classList.toggle('active', isPayments);
+  $('#navDashboard').classList.remove('active');
+  $('#pageTitle').textContent = isPayments ? 'Boletos e pagamentos' : 'Notas fiscais';
+  if (isPayments) refreshPayments().catch(error => toast(error.message, true));
+}
+
+$('#paymentSearch').addEventListener('input', () => refreshPayments().catch(error => toast(error.message, true)));
+$('#paymentStatusFilter').addEventListener('change', () => refreshPayments().catch(error => toast(error.message, true)));
+$('#paymentMethodFilter').addEventListener('change', () => refreshPayments().catch(error => toast(error.message, true)));
+$('#paymentDueDateFrom').addEventListener('change', () => refreshPayments().catch(error => toast(error.message, true)));
+$('#paymentDueDateTo').addEventListener('change', () => refreshPayments().catch(error => toast(error.message, true)));
+$('#clearPaymentDateFilter').addEventListener('click', () => {
+  $('#paymentDueDateFrom').value = '';
+  $('#paymentDueDateTo').value = '';
+  refreshPayments().catch(error => toast(error.message, true));
+});
+$('#addPdfPaymentButton').addEventListener('click', async event => {
+  const uploadButton = event.currentTarget;
+  uploadButton.disabled = true;
+  try {
+    const result = await window.gestorNfe.addPdfPayment();
+    if (!result) return;
+    if (result.requiresReview) {
+      pendingPaymentReviewToken = result.uploadToken;
+      $('#paymentReviewHint').textContent = result.confidence < 0.85
+        ? 'A leitura encontrou campos com baixa confiança. Revise antes de incluir. O Gestor guarda somente os rótulos estruturais confirmados neste computador, nunca o texto do documento.'
+        : 'Este formato é novo. Confira os dados uma vez; o Gestor memorizará localmente os rótulos do formato e poderá importar documentos com o mesmo padrão sem repetir a revisão.';
+      $('#reviewCompany').value = result.companyName || '';
+      $('#reviewDocumentNumber').value = result.documentNumber || '';
+      $('#reviewPaymentMethod').value = result.paymentMethod || '';
+      $('#reviewDueDate').value = result.dueDate || '';
+      $('#reviewAmount').value = (Number(result.amountCents) / 100).toFixed(2).replace('.', ',');
+      $('#paymentReviewDialog').showModal();
+      return;
+    }
+    await refreshPayments();
+    const documentText = result.documentNumber ? ` · Doc. ${result.documentNumber}` : '';
+    toast(`${result.paymentMethod} importado: ${result.companyName}${documentText} · ${money(result.amountCents)} · vence ${datePt(result.dueDate)}.`);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    uploadButton.disabled = false;
+  }
+});
+$('#paymentReviewForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const confirmButton = $('#confirmPaymentReview');
+  confirmButton.disabled = true;
+  try {
+    const result = await window.gestorNfe.confirmPdfPayment(pendingPaymentReviewToken, {
+      companyName: $('#reviewCompany').value,
+      documentNumber: $('#reviewDocumentNumber').value,
+      dueDate: $('#reviewDueDate').value,
+      amountCents: centsFromInput($('#reviewAmount').value)
+    });
+    pendingPaymentReviewToken = '';
+    $('#paymentReviewDialog').close();
+    await refreshPayments();
+    const documentText = result.documentNumber ? ` · Doc. ${result.documentNumber}` : '';
+    toast(`${result.paymentMethod} importado: ${result.companyName}${documentText} · ${money(result.amountCents)} · vence ${datePt(result.dueDate)}. Formato aprendido localmente.`);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    confirmButton.disabled = false;
+  }
+});
+$('#cancelPaymentReview').addEventListener('click', () => $('#paymentReviewDialog').close());
+$('#closePaymentReview').addEventListener('click', () => $('#paymentReviewDialog').close());
+$('#paymentReviewDialog').addEventListener('close', () => {
+  if (!pendingPaymentReviewToken) return;
+  window.gestorNfe.cancelPdfPaymentReview(pendingPaymentReviewToken)
+    .catch(error => toast(error.message, true));
+  pendingPaymentReviewToken = '';
+});
+$('#importDdaButton').addEventListener('click', async () => {
+  try {
+    const result = await window.gestorNfe.importDdaPayments();
+    if (!result) return;
+    await refresh();
+    const { matched, updated, added, review, duplicate } = result.counts;
+    toast(`DDA conciliado: ${matched} já estavam na base, ${updated} ajustado(s), ${added} título(s) avulso(s), ${review} para revisar${duplicate ? `, ${duplicate} duplicado(s)` : ''}.`);
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+refresh().catch(error => toast(error.message, true));
+refreshRepositoryStatus().catch(error => toast(error.message, true));

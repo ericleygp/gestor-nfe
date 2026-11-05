@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestor de NF-e</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="payment-summary.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">N</span><div><strong>Gestor de NF-e</strong><small>CONTROLE FISCAL LOCAL</small></div></div>
+    <div class="sidebar-label">GERENCIAMENTO</div>
+    <button class="nav-item active" id="navInvoices"><span>▦</span> Notas fiscais</button>
+    <button class="nav-item" id="navPayments"><span>◷</span> Boletos e pagamentos</button>
+    <button class="nav-item" id="navDashboard"><span>▤</span> Análises</button>
+    <div class="sidebar-footer"><span class="status-dot"></span> Dados armazenados neste computador</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div><p class="eyebrow">CONTROLE DA EMPRESA</p><h1 id="pageTitle">Notas fiscais</h1></div>
+      <div class="top-actions">
+        <button class="button secondary" id="backupButton">↓ Exportar backup</button>
+        <button class="button secondary" id="importButton">↑ Importar XML</button>
+        <button class="button primary" id="newButton">＋ Nova nota</button>
+      </div>
+    </header>
+    <section class="content" id="invoiceSection">
+      <div class="stat-grid">
+        <article class="stat-card"><span>NOTAS NA BASE</span><strong id="invoiceCount">0</strong><small>Histórico cumulativo</small></article>
+        <article class="stat-card"><span>VALOR ACUMULADO</span><strong id="invoiceValue">R$ 0,00</strong><small>Soma das notas cadastradas</small></article>
+        <article class="stat-card"><span>BOLETOS PENDENTES</span><strong id="dueSoonValue">R$ 0,00</strong><small id="dueSoonCount">Atrasados e próximos 30 dias</small></article>
+      </div>
+      <section class="panel repository-panel">
+        <div class="repository-copy">
+          <div class="repository-heading"><span class="repository-icon">⇩</span><div><h2>Importação automática da pasta</h2><p>Baixe os XMLs pelo Chrome; o aplicativo verifica a pasta a cada 10 segundos.</p></div></div>
+          <div class="repository-path" id="repositoryPath">Carregando pasta...</div>
+          <div class="repository-result" id="repositoryResult">Aguardando arquivos.</div>
+          <div class="repository-errors" id="repositoryErrors"></div>
+          <p class="repository-tip">Selecione aqui a pasta onde você colocará os XMLs baixados. O programa monitora essa pasta e importa automaticamente.</p>
+        </div>
+        <div class="repository-actions"><button class="button secondary" id="chooseRepository">Escolher pasta</button><button class="button secondary" id="openRepository">Abrir pasta</button><button class="button primary" id="scanRepository">Importar agora</button></div>
+      </section>
+      <section class="analytics-grid">
+        <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Valores por mês</h2><p>Últimos seis meses da base</p></div></div><div class="bar-chart" id="monthlyChart"></div></article>
+        <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Maiores fornecedores</h2><p>Por valor acumulado</p></div></div><div class="rank-list" id="issuerChart"></div></article>
+        <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Formas de pagamento</h2><p>Distribuição por valor</p></div></div><div class="rank-list" id="paymentChart"></div></article>
+        <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Produtos mais comprados</h2><p>Por quantidade total</p></div></div><div class="rank-list" id="productChart"></div></article>
+      </section>
+      <section class="panel">
+        <div class="panel-heading"><div><h2>Base de notas fiscais</h2><p>Consulte empresa, produtos, valores e pagamentos.</p></div>
+          <label class="search"><span>⌕</span><input id="searchInput" placeholder="Buscar empresa, número ou chave..."></label>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>NF-e / EMPRESA</th><th>DATA</th><th>PRODUTOS</th><th>PAGAMENTOS / BOLETOS</th><th class="align-right">VALOR</th></tr></thead>
+            <tbody id="invoiceRows"></tbody>
+          </table>
+          <div class="empty-state" id="emptyState"><div class="empty-icon">▤</div><strong>Nenhuma nota fiscal cadastrada</strong><p>Importe um XML de NF-e ou cadastre os dados manualmente.</p><button class="button primary" id="emptyImport">Importar primeira nota</button></div>
+        </div>
+      </section>
+      <footer class="page-footer">Base local SQLite · Backup sob seu controle · Importação sem duplicatas pela chave de acesso</footer>
+    </section>
+
+    <section class="content hidden" id="paymentsSection">
+      <div class="payment-summary">
+        <article class="stat-card"><span>TOTAL PENDENTE</span><strong id="pendingPaymentsTotal">R$ 0,00</strong><small id="pendingPaymentsCount">0 pagamento(s)</small></article>
+        <article class="stat-card"><span>TOTAL PAGO</span><strong id="paidPaymentsTotal">R$ 0,00</strong><small id="paidPaymentsCount">0 pagamento(s)</small></article>
+        <article class="stat-card"><span>SEM VENCIMENTO INFORMADO</span><strong id="undatedPaymentsTotal">R$ 0,00</strong><small id="undatedPaymentsCount">0 pagamento(s)</small></article>
+        <article class="stat-card"><span>SELECIONADOS PARA PAGAR HOJE</span><strong id="payTodayTotal">R$ 0,00</strong><small id="payTodayCount">0 boletos selecionados</small></article>
+      </div>
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2>Vencimentos e pagamentos</h2><p>Ordenados pela data de vencimento. O status pago depende da data de pagamento registrada na nota.</p></div>
+          <div class="payment-filters">
+            <button class="button secondary" id="addPdfPaymentButton" type="button">＋ Enviar boleto/guia PDF</button>
+            <button class="button secondary" id="importDdaButton">Importar DDA</button>
+            <label class="search"><span>⌕</span><input id="paymentSearch" placeholder="Buscar empresa ou NF-e..."></label>
+            <select id="paymentStatusFilter" aria-label="Filtrar por status">
+              <option value="all">Todos os status</option>
+              <option value="pending">Pendentes</option>
+              <option value="paid">Pagos</option>
+              <option value="undated">Sem vencimento informado</option>
+            </select>
+            <select id="paymentMethodFilter" aria-label="Filtrar por forma de pagamento">
+              <option value="all">Todas as formas</option>
+            </select>
+          </div>
+        </div>
+        <div class="payment-date-range" aria-label="Filtrar por período de vencimento">
+          <label for="paymentDueDateFrom">Vencimento de</label>
+          <input id="paymentDueDateFrom" type="date">
+          <label for="paymentDueDateTo">até</label>
+          <input id="paymentDueDateTo" type="date">
+          <button class="button secondary" id="clearPaymentDateFilter" type="button">Limpar datas</button>
+        </div>
+        <div class="table-wrap payments-table-wrap">
+          <table class="payments-table">
+            <thead><tr><th>VENCIMENTO</th><th>NF-E / EMPRESA</th><th>FORMA</th><th>PAGAR HOJE</th><th>BOLETO IMPRESSO</th><th class="align-right">VALOR</th><th>DATA DO PAGAMENTO</th><th>STATUS</th><th>AÇÃO</th></tr></thead>
+            <tbody id="paymentRows"></tbody>
+          </table>
+          <div class="empty-state" id="paymentsEmptyState"><div class="empty-icon">◷</div><strong>Nenhum pagamento encontrado</strong><p>Importe uma NF-e ou ajuste os filtros.</p></div>
+        </div>
+      </section>
+      <footer class="page-footer">Para registrar ou corrigir uma data de pagamento, abra a NF-e e atualize os pagamentos/boletos.</footer>
+    </section>
+
+  </main>
+
+  <dialog id="invoiceDialog">
+    <form id="invoiceForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">CADASTRO DA NF-E</p><h2 id="dialogTitle">Nova nota fiscal</h2></div><button type="button" class="icon-button" id="closeDialog" aria-label="Fechar">×</button></div>
+      <div class="form-grid">
+        <label class="full">Chave de acesso (44 dígitos)<input id="invoiceKey" inputmode="numeric" maxlength="44" required></label>
+        <label>Empresa emitente<input id="invoiceIssuer" required></label>
+        <label>CNPJ/CPF emitente<input id="invoiceTaxId"></label>
+        <label>Empresa destinatária<input id="invoiceRecipient"></label>
+        <label>Número da NF-e<input id="invoiceNumber"></label>
+        <label>Data de emissão<input id="invoiceDate" type="date"></label>
+        <label>Valor total (R$)<input id="invoiceTotal" inputmode="decimal" placeholder="0,00"></label>
+        <label class="full">Produtos (uma linha: descrição | quantidade | unidade | valor em R$)<textarea id="invoiceItems" rows="4" placeholder="Produto exemplo | 2 | un | 25,90"></textarea></label>
+        <label class="full">Pagamentos/boletos (uma linha: forma | valor em R$ | vencimento AAAA-MM-DD | pago AAAA-MM-DD)<textarea id="invoicePayments" rows="4" placeholder="Boleto | 25,90 | 2026-10-30 |"></textarea></label>
+      </div>
+      <div class="form-actions"><button type="button" class="button secondary" id="attachPdf">＋ Anexar PDF</button><button type="button" class="button secondary" id="openPdf">Abrir PDF</button><span id="attachmentStatus" class="muted"></span><span class="spacer"></span><button type="button" class="button secondary" id="cancelDialog">Cancelar</button><button type="submit" class="button primary">Salvar nota</button></div>
+    </form>
+  </dialog>
+  <dialog id="paymentReviewDialog" class="payment-review-dialog">
+    <form id="paymentReviewForm" method="dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">APRENDIZADO LOCAL</p><h2>Confira os dados do documento</h2></div>
+        <button type="button" class="icon-button" id="closePaymentReview" aria-label="Cancelar revisão">×</button>
+      </div>
+      <p id="paymentReviewHint" class="muted">Este formato ainda não foi confirmado. Corrija os campos se necessário; o aplicativo memorizará o padrão neste computador.</p>
+      <div class="form-grid">
+        <label class="full">Empresa ou contribuinte<input id="reviewCompany" required maxlength="200"></label>
+        <label>Número do documento<input id="reviewDocumentNumber" maxlength="80"></label>
+        <label>Forma<input id="reviewPaymentMethod" readonly></label>
+        <label>Vencimento<input id="reviewDueDate" type="date" required></label>
+        <label>Valor (R$)<input id="reviewAmount" inputmode="decimal" required></label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="button secondary" id="cancelPaymentReview">Cancelar</button>
+        <span class="spacer"></span>
+        <button type="submit" class="button primary" id="confirmPaymentReview">Confirmar e aprender</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>

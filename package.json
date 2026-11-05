@@ -1,0 +1,40 @@
+{
+  "name": "gestor-nfe",
+  "version": "0.2.11",
+  "description": "Gerenciador local de notas fiscais eletrônicas",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.11.2",
+    "pdfjs-dist": "^6.4.299",
+    "sql.js": "^1.13.0"
+  },
+  "devDependencies": {
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "br.com.gestor-nfe.desktop",
+    "productName": "Gestor de NF-e",
+    "asarUnpack": [
+      "node_modules/sql.js/dist/sql-wasm.wasm"
+    ],
+    "files": [
+      "src/**/*",
+      "package.json",
+      "node_modules/**/*",
+      "node_modules/pdfjs-dist/legacy/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  },
+  "allowScripts": {
+    "electron@44.7.0": true
+  }
+}

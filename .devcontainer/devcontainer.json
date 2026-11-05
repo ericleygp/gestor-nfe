@@ -1,0 +1,14 @@
+{
+  "name": "Gestor de NF-e (Linux sandbox)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-trixie",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y bubblewrap slirp4netns util-linux iptables && npm ci",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "chat.remoteAgentHostsEnabled": true,
+        "chat.agentHost.devContainer.enabled": true,
+        "chat.agent.sandbox.enabled": "on"
+      }
+    }
+  }
+}
