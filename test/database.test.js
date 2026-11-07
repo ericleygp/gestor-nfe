@@ -7,6 +7,11 @@ const { InvoiceDatabase } = require('../src/database');
 const { key, xml } = require('../test-support/nfe-sample');
 const { parseNfe } = require('../src/invoice-parser');
 
+// Simula o histórico: pagamentos de NF-e que já existiam antes da regra "só o DDA alimenta a aba".
+function markInvoicePaymentsAsHistory(database) {
+  database.db.run('UPDATE invoice_payments SET in_payments_tab = 1');
+}
+
 test('stores cumulatively by access key and preserves manually maintained details on XML re-import', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gestor-nfe-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -74,6 +79,7 @@ test('lists payments by due date with paid and pending dates intact', async t =>
     ]
   }, { replaceImportedDetails: true, replaceManualDetails: true });
 
+  markInvoicePaymentsAsHistory(database);
   const payments = database.listPayments();
   assert.deepEqual(payments.map(payment => payment.due_date), ['2026-10-15', '2026-12-01', '']);
   assert.equal(payments[0].paid_date, '2026-10-14');
@@ -92,6 +98,7 @@ test('allows manually marking a payment paid and returning it to pending', async
     issuerName: 'Emitente de teste',
     payments: [{ paymentMethod: 'Boleto', amountCents: 1200, dueDate: '2026-12-01' }]
   }, { replaceImportedDetails: true, replaceManualDetails: true });
+  markInvoicePaymentsAsHistory(database);
   const payment = database.listPayments()[0];
 
   const paidDate = database.setPaymentPaid(payment.id, true);
@@ -229,6 +236,7 @@ test('excludes an invoice boleto and keeps it excluded after XML re-import', asy
     }]
   };
   database.saveInvoice(invoice, { replaceImportedDetails: true });
+  markInvoicePaymentsAsHistory(database);
   const payment = database.listPayments().find(row => row.origin === 'invoice');
   assert.ok(payment);
   database.deletePayment(payment.id);
@@ -248,6 +256,7 @@ test('excludes an invoice boleto and keeps it excluded after XML re-import', asy
       dueDate: '2026-10-08'
     }]
   }, { replaceImportedDetails: true });
+  markInvoicePaymentsAsHistory(database);
   const pix = database.listPayments().find(row => row.origin === 'invoice');
   assert.ok(pix);
   assert.throws(() => database.deletePayment(pix.id), /somente para boletos/i);
@@ -327,6 +336,7 @@ test('tracks whether boleto payments are printed and preserves the flag across r
       { paymentMethod: 'PIX', amountCents: 2000, dueDate: '2026-10-21' }
     ]
   }, { replaceImportedDetails: true });
+  markInvoicePaymentsAsHistory(database);
   const invoiceBoleto = database.listPayments().find(payment => payment.origin === 'invoice' && /boleto/i.test(payment.payment_method));
   const invoicePix = database.listPayments().find(payment => payment.origin === 'invoice' && payment.payment_method === 'PIX');
   assert.equal(invoiceBoleto.is_printed, 0);
@@ -402,6 +412,7 @@ test('selects pending boletos for today, preserves selections, and excludes them
       { paymentMethod: 'PIX', amountCents: 2000, dueDate: '2026-10-21' }
     ]
   }, { replaceImportedDetails: true });
+  markInvoicePaymentsAsHistory(database);
   const invoiceBoleto = database.listPayments().find(payment => payment.origin === 'invoice' && /boleto/i.test(payment.payment_method));
   const invoicePix = database.listPayments().find(payment => payment.origin === 'invoice' && payment.payment_method === 'PIX');
   assert.equal(database.setPaymentPayToday(invoiceBoleto.id, true), true);
@@ -455,5 +466,116 @@ test('selects pending boletos for today, preserves selections, and excludes them
   assert.equal(database.listPayments().find(payment => payment.origin === 'dda').pay_today, 1);
   assert.equal(database.listPayments().find(payment => payment.origin === 'pdf').pay_today, 1);
   assert.equal(database.setPaymentPayToday(-(1000000000 + pdfId), false), false);
+  database.close();
+});
+
+function ddaItem(overrides = {}) {
+  return {
+    payorName: 'R W Comercial Ltda',
+    payorTaxId: '83271700000148',
+    documentNumber: 'DDA-NOVO-01',
+    beneficiaryName: 'Furnapack Teste',
+    beneficiaryTaxId: '12345678000199',
+    bankName: 'Banco Teste',
+    dueDate: '2026-10-16',
+    limitDate: '',
+    amountCents: 113000,
+    status: 'A PAGAR',
+    ...overrides
+  };
+}
+
+test('keeps new NF-e payments out of the payments tab until a DDA title matches them', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gestor-nfe-dda-only-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const database = await InvoiceDatabase.open(path.join(directory, 'notas.sqlite'));
+  const invoiceKey = '35261012345678000199550010000012341000000010';
+  const invoice = {
+    accessKey: invoiceKey,
+    sourceType: 'xml',
+    issuerName: 'Furnapack Teste',
+    issuerTaxId: '12345678000199',
+    invoiceNumber: '1234',
+    payments: [
+      { paymentMethod: 'Boleto/duplicata', amountCents: 113000, installmentNumber: '001', dueDate: '2026-10-16' },
+      { paymentMethod: 'Boleto/duplicata', amountCents: 90000, installmentNumber: '002', dueDate: '2026-11-16' }
+    ]
+  };
+  database.saveInvoice(invoice, { replaceImportedDetails: true });
+  assert.equal(database.listPayments().some(row => row.origin === 'invoice'), false);
+  assert.equal(database.listInvoices(invoiceKey)[0].payments.length, 2);
+
+  const result = database.importDdaPayments([ddaItem()], 'dda.html', 'b'.repeat(64));
+  assert.deepEqual(result, { matched: 1, updated: 0, added: 0, review: 0, duplicate: 0 });
+  let visible = database.listPayments().filter(row => row.origin === 'invoice');
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].installment_number, '001');
+  assert.match(database.setPaymentPaid(visible[0].id, true), /^\d{4}-\d{2}-\d{2}$/);
+
+  database.saveInvoice({
+    ...invoice,
+    payments: [
+      ...invoice.payments,
+      { paymentMethod: 'Boleto/duplicata', amountCents: 50000, installmentNumber: '003', dueDate: '2026-12-16' }
+    ]
+  }, { replaceImportedDetails: true });
+  visible = database.listPayments().filter(row => row.origin === 'invoice');
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].installment_number, '001');
+  database.close();
+});
+
+test('keeps payments that existed before the DDA-only rule visible after migration', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gestor-nfe-migration-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, 'notas.sqlite');
+  let database = await InvoiceDatabase.open(filePath);
+  database.saveInvoice({
+    accessKey: key,
+    sourceType: 'manual',
+    issuerName: 'Fornecedor antigo',
+    payments: [{ paymentMethod: 'Boleto/duplicata', amountCents: 7000, dueDate: '2026-10-30' }]
+  }, { replaceImportedDetails: true });
+  assert.equal(database.listPayments().some(row => row.origin === 'invoice'), false);
+
+  // Simula um banco criado antes desta versão: sem a coluna in_payments_tab.
+  database.db.run('ALTER TABLE invoice_payments DROP COLUMN in_payments_tab');
+  database.save();
+  database.close();
+
+  database = await InvoiceDatabase.open(filePath);
+  assert.equal(database.listPayments().filter(row => row.origin === 'invoice').length, 1);
+
+  database.saveInvoice({
+    accessKey: '35261012345678000199550010000012341000000010',
+    sourceType: 'xml',
+    issuerName: 'Fornecedor novo',
+    payments: [{ paymentMethod: 'Boleto/duplicata', amountCents: 9000, dueDate: '2026-11-30' }]
+  }, { replaceImportedDetails: true });
+  assert.equal(database.listPayments().filter(row => row.origin === 'invoice').length, 1);
+  database.close();
+});
+
+test('keeps an old invoice visible after its payments are edited', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gestor-nfe-edit-history-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const database = await InvoiceDatabase.open(path.join(directory, 'notas.sqlite'));
+  database.saveInvoice({
+    accessKey: key,
+    sourceType: 'manual',
+    issuerName: 'Fornecedor antigo',
+    payments: [{ paymentMethod: 'Boleto/duplicata', amountCents: 7000, dueDate: '2026-10-30' }]
+  }, { replaceImportedDetails: true });
+  markInvoicePaymentsAsHistory(database);
+
+  database.saveInvoice({
+    accessKey: key,
+    sourceType: 'manual',
+    issuerName: 'Fornecedor antigo',
+    payments: [{ paymentMethod: 'Boleto/duplicata', amountCents: 7000, dueDate: '2026-11-05' }]
+  }, { replaceImportedDetails: true, replaceManualDetails: true });
+  const rows = database.listPayments().filter(row => row.origin === 'invoice');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].due_date, '2026-11-05');
   database.close();
 });

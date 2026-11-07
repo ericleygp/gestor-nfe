@@ -179,6 +179,7 @@ class InvoiceDatabase {
       ['invoice_payments', 'is_deleted', 'INTEGER NOT NULL DEFAULT 0'],
       ['invoice_payments', 'is_printed', 'INTEGER NOT NULL DEFAULT 0'],
       ['invoice_payments', 'pay_today', 'INTEGER NOT NULL DEFAULT 0'],
+      ['invoice_payments', 'in_payments_tab', 'INTEGER NOT NULL DEFAULT 0'],
       ['dda_payments', 'is_printed', 'INTEGER NOT NULL DEFAULT 0'],
       ['dda_payments', 'pay_today', 'INTEGER NOT NULL DEFAULT 0'],
       ['pdf_payments', 'is_printed', 'INTEGER NOT NULL DEFAULT 0'],
@@ -188,6 +189,10 @@ class InvoiceDatabase {
       const columns = queryAll(this.db, `PRAGMA table_info(${table})`);
       if (!columns.some(existing => existing.name === column)) {
         this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+        // Histórico: tudo o que já existia continua aparecendo na aba "Boletos e pagamentos".
+        if (table === 'invoice_payments' && column === 'in_payments_tab') {
+          this.db.run('UPDATE invoice_payments SET in_payments_tab = 1');
+        }
       }
     }
     this.save();
@@ -232,7 +237,7 @@ class InvoiceDatabase {
           '' AS pdf_path
         FROM invoice_payments AS payment
         JOIN invoices AS invoice ON invoice.access_key = payment.access_key
-        WHERE payment.is_deleted = 0
+        WHERE payment.is_deleted = 0 AND payment.in_payments_tab = 1
         UNION ALL
         SELECT -id AS id, matched_access_key AS access_key, beneficiary_name AS issuer_name,
           document_number AS invoice_number, 'Boleto DDA' AS payment_method,
@@ -291,6 +296,7 @@ class InvoiceDatabase {
           reconciliation = 'matched';
           matchedAccessKey = exactMatches[0].invoice.accessKey;
           matchedPaymentId = exactMatches[0].payment.id;
+          run(this.db, 'UPDATE invoice_payments SET in_payments_tab = 1 WHERE id = ?', [matchedPaymentId]);
         } else if (!businessDuplicate && exactMatches.length > 1) {
           reconciliation = 'review';
         } else if (!businessDuplicate) {
@@ -314,7 +320,7 @@ class InvoiceDatabase {
             if (candidatePayment && !candidatePayment.paid_date &&
                 Math.abs(Number(candidatePayment.amount_cents) - Number(item.amountCents)) <= 100) {
               run(this.db, `UPDATE invoice_payments
-                SET due_date = ?, amount_cents = ?, source_type = 'manual' WHERE id = ?`,
+                SET due_date = ?, amount_cents = ?, source_type = 'manual', in_payments_tab = 1 WHERE id = ?`,
               [item.dueDate, Number(item.amountCents), candidatePayment.id]);
               reconciliation = 'updated';
               matchedAccessKey = invoice.accessKey;
@@ -650,9 +656,13 @@ class InvoiceDatabase {
       if (invoice.payments && (replaceImportedDetails || !existing)) {
         const printedByPayment = new Map();
         const payTodayByPayment = new Map();
+        const inTabByPayment = new Map();
+        let allPreviousInTab = false;
         if (replaceImportedDetails) {
           const previousPayments = queryAll(this.db, `SELECT payment_method, amount_cents, installment_number,
-            due_date, is_printed, pay_today FROM invoice_payments WHERE access_key = ? AND is_deleted = 0`, [accessKey]);
+            due_date, is_printed, pay_today, in_payments_tab FROM invoice_payments WHERE access_key = ? AND is_deleted = 0`, [accessKey]);
+          allPreviousInTab = previousPayments.length > 0 &&
+            previousPayments.every(payment => Number(payment.in_payments_tab) === 1);
           for (const payment of previousPayments) {
             const identity = JSON.stringify([
               payment.payment_method, Number(payment.amount_cents),
@@ -664,6 +674,9 @@ class InvoiceDatabase {
             const selectedValues = payTodayByPayment.get(identity) || [];
             selectedValues.push(Number(payment.pay_today));
             payTodayByPayment.set(identity, selectedValues);
+            const inTabValues = inTabByPayment.get(identity) || [];
+            inTabValues.push(Number(payment.in_payments_tab));
+            inTabByPayment.set(identity, inTabValues);
           }
         }
         if (replaceImportedDetails) run(this.db, replaceManualDetails
@@ -684,11 +697,15 @@ class InvoiceDatabase {
           const isPrinted = Number(payment.is_printed ?? payment.isPrinted ?? printedValues.shift() ?? 0) ? 1 : 0;
           const selectedValues = payTodayByPayment.get(identity) || [];
           const payToday = Number(payment.pay_today ?? payment.payToday ?? selectedValues.shift() ?? 0) ? 1 : 0;
-          run(this.db, `INSERT INTO invoice_payments (access_key, payment_method, amount_cents, installment_number, due_date, paid_date, source_type, is_printed, pay_today)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          // Parcela já exibida continua exibida; nota antiga editada por inteiro mantém o histórico.
+          const inTabValues = inTabByPayment.get(identity) || [];
+          const inPaymentsTab = Number(payment.in_payments_tab ?? payment.inPaymentsTab ??
+            inTabValues.shift() ?? (allPreviousInTab ? 1 : 0)) ? 1 : 0;
+          run(this.db, `INSERT INTO invoice_payments (access_key, payment_method, amount_cents, installment_number, due_date, paid_date, source_type, is_printed, pay_today, in_payments_tab)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [accessKey, paymentMethod, amountCents, installmentNumber, dueDate,
             payment.paid_date || payment.paidDate || '',
-            invoice.sourceType === 'manual' ? 'manual' : 'xml', isPrinted, payToday]);
+            invoice.sourceType === 'manual' ? 'manual' : 'xml', isPrinted, payToday, inPaymentsTab]);
         }
       }
       this.db.run('COMMIT');
