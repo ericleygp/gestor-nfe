@@ -386,7 +386,7 @@ test('tracks whether boleto payments are printed and preserves the flag across r
     amountCents: 5000,
     dueDate: '2026-10-23'
   }, path.join(directory, 'darf.pdf'), '1'.repeat(64));
-  assert.throws(() => database.setPaymentPrinted(-(1000000000 + darfId), true), /somente para boletos/i);
+  assert.equal(database.setPaymentPrinted(-(1000000000 + darfId), true), true);
   database.close();
 
   database = await InvoiceDatabase.open(filePath);

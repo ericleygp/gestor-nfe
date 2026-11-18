@@ -408,9 +408,6 @@ class InvoiceDatabase {
       const payment = queryAll(this.db,
         'SELECT payment_method FROM pdf_payments WHERE id = ? AND is_deleted = 0', [rowId])[0];
       if (!payment) throw new Error('Documento PDF não encontrado ou excluído.');
-      if (!/(boleto|duplicata)/i.test(String(payment.payment_method || ''))) {
-        throw new Error('A confirmação de impressão está disponível somente para boletos e duplicatas.');
-      }
     } else if (id < 0) {
       table = 'dda_payments';
       rowId = -id;
@@ -458,7 +455,7 @@ class InvoiceDatabase {
     }
     if (!payment) throw new Error('Boleto não encontrado ou excluído.');
     const method = String(payment.payment_method || '').toLocaleLowerCase('pt-BR');
-    const isBoleto = table === 'dda_payments' || ['14', '15'].includes(method) ||
+    const isBoleto = table === 'dda_payments' || table === 'pdf_payments' || ['14', '15'].includes(method) ||
       /(boleto|duplicata)/i.test(method);
     if (!isBoleto) throw new Error('A seleção para pagar hoje está disponível somente para boletos e duplicatas.');
     if (selected && payment.paid_date) throw new Error('Um boleto já pago não pode ser selecionado para pagar hoje.');

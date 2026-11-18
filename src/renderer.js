@@ -38,7 +38,7 @@ function isBoletoPayment(payment) {
 
 function isPrintableBoleto(payment) {
   const method = String(payment.payment_method || '').toLocaleLowerCase('pt-BR');
-  return payment.origin === 'dda' || ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
+  return payment.origin === 'dda' || payment.origin === 'pdf' || ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
 }
 
 function toast(message, error = false) {
