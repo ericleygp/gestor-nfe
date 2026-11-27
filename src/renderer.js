@@ -98,7 +98,7 @@ async function refreshPayments() {
     const needsReview = payment.origin === 'dda' && payment.reconciliation_status === 'review';
     const matchesStatus = statusFilter === 'all' ||
       (statusFilter === 'paid' && isPaid) ||
-      (statusFilter === 'pending' && !isPaid && hasDueDate && !needsReview) ||
+      (statusFilter === 'pending' && !isPaid && hasDueDate) ||
       (statusFilter === 'undated' && !isPaid && !hasDueDate);
     const matchesMethod = methodFilter === 'all' || payment.payment_method === methodFilter;
     const matchesDueDate = (!dueDateFrom && !dueDateTo) ||
