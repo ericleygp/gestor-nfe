@@ -182,7 +182,7 @@ function renderPayment(payment) {
 function renderDashboard(analytics) {
   const maxMonth = Math.max(1, ...analytics.months.map(item => item.totalCents));
   $('#monthlyChart').innerHTML = analytics.months.map(item => `
-    <div class="month-column" title="${escapeHtml(item.invoiceCount)} NF-e">
+    <div class="month-column" title="${escapeHtml(item.paymentCount)} pagamento(s)">
       <span class="month-value">${item.totalCents ? escapeHtml(money(item.totalCents)) : '—'}</span>
       <div class="month-track"><div class="month-bar" style="height:${Math.max(2, item.totalCents / maxMonth * 100)}%"></div></div>
       <span class="month-label">${escapeHtml(item.label)}</span>

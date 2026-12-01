@@ -829,18 +829,28 @@ class InvoiceDatabase {
   }
 
   getDashboardAnalytics() {
+    // Boletos pagos por mês (data de pagamento), com as mesmas fontes da aba Boletos e pagamentos.
     const monthlyRows = queryAll(this.db, `
-      SELECT substr(issue_date, 1, 7) AS month, SUM(total_cents) AS total_cents,
-        COUNT(*) AS invoice_count
-      FROM invoices
-      WHERE issue_date >= date('now', 'start of month', '-5 months')
-      GROUP BY substr(issue_date, 1, 7)
+      SELECT month, SUM(amount_cents) AS total_cents, COUNT(*) AS payment_count
+      FROM (
+        SELECT substr(CASE WHEN length(payment.due_date) = 0 THEN invoice.issue_date ELSE payment.due_date END, 1, 7) AS month, payment.amount_cents FROM invoice_payments AS payment JOIN invoices AS invoice ON invoice.access_key = payment.access_key WHERE payment.is_deleted = 0 AND payment.in_payments_tab = 1 AND payment.paid_date != ''
+        UNION ALL
+        SELECT substr(due_date, 1, 7) AS month, amount_cents
+        FROM dda_payments
+        WHERE reconciliation_status IN ('added', 'review') AND paid_date != ''
+        UNION ALL
+        SELECT substr(due_date, 1, 7) AS month, amount_cents
+        FROM pdf_payments
+        WHERE is_deleted = 0 AND paid_date != ''
+      )
+      WHERE month >= strftime('%Y-%m', 'now', 'start of month', '-11 months')
+      GROUP BY month
       ORDER BY month
     `);
     const monthly = new Map(monthlyRows.map(row => [row.month, row]));
     const months = [];
     const now = new Date();
-    for (let offset = 5; offset >= 0; offset--) {
+    for (let offset = 11; offset >= 0; offset--) {
       const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
       const row = monthly.get(key);
@@ -848,7 +858,7 @@ class InvoiceDatabase {
         month: key,
         label: new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(date).replace('.', ''),
         totalCents: row ? Number(row.total_cents) : 0,
-        invoiceCount: row ? Number(row.invoice_count) : 0
+        paymentCount: row ? Number(row.payment_count) : 0
       });
     }
     const today = new Date().toISOString().slice(0, 10);
