@@ -146,7 +146,7 @@ function renderPayment(payment) {
   const status = isPaid ? 'Pago' : (needsReview ? 'Revisar conciliação' :
     (hasDueDate ? 'Pendente' : 'Vencimento não informado'));
   const statusClass = isPaid ? 'paid' : (needsReview ? 'undated' : (hasDueDate ? 'pending' : 'undated'));
-  const action = needsReview ? '' : `<button class="payment-toggle ${isPaid ? 'undo' : ''}" type="button" data-payment-id="${payment.id}" data-paid="${isPaid}" aria-label="${isPaid ? 'Desfazer pagamento' : 'Marcar pagamento como pago'}">${isPaid ? 'Desfazer' : 'Marcar pago'}</button>`;
+  const action = `<button class="payment-toggle ${isPaid ? 'undo' : ''}" type="button" data-payment-id="${payment.id}" data-paid="${isPaid}" aria-label="${isPaid ? 'Desfazer pagamento' : 'Marcar pagamento como pago'}">${isPaid ? 'Desfazer' : 'Marcar pago'}</button>`;
   const deleteAction = isBoletoPayment(payment)
     ? `<button class="payment-delete" type="button" data-delete-payment-id="${payment.id}" aria-label="Excluir documento de pagamento">Excluir</button>`
     : '';

@@ -375,8 +375,8 @@ class InvoiceDatabase {
       }
       const ddaId = -id;
       const payment = queryAll(this.db,
-        "SELECT id FROM dda_payments WHERE id = ? AND reconciliation_status = 'added'", [ddaId])[0];
-      if (!payment) throw new Error('Pagamento DDA não encontrado ou aguardando conciliação.');
+        "SELECT id FROM dda_payments WHERE id = ? AND reconciliation_status IN ('added', 'review')", [ddaId])[0];
+      if (!payment) throw new Error('Pagamento DDA não encontrado.');
       const today = new Date();
       const paidDate = paid
         ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
