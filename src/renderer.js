@@ -179,9 +179,14 @@ function renderPayment(payment) {
   </tr>`;
 }
 
+let monthlyZoom = 12;
+let lastAnalytics = null;
+
 function renderDashboard(analytics) {
-  const maxMonth = Math.max(1, ...analytics.months.map(item => item.totalCents));
-  $('#monthlyChart').innerHTML = analytics.months.map(item => `
+  lastAnalytics = analytics;
+  const visibleMonths = analytics.months.slice(-monthlyZoom);
+  const maxMonth = Math.max(1, ...visibleMonths.map(item => item.totalCents));
+  $('#monthlyChart').innerHTML = visibleMonths.map(item => `
     <div class="month-column" title="${escapeHtml(item.paymentCount)} pagamento(s)">
       <span class="month-value">${item.totalCents ? escapeHtml(money(item.totalCents)) : '—'}</span>
       <div class="month-track"><div class="month-bar" style="height:${Math.max(2, item.totalCents / maxMonth * 100)}%"></div></div>
@@ -263,6 +268,14 @@ function populateForm(invoice) {
   $('#openPdf').disabled = !invoice?.attachments?.length;
   invoiceDialog.showModal();
 }
+
+$('#monthlyZoom').addEventListener('click', event => {
+  const button = event.target.closest('button[data-months]');
+  if (!button) return;
+  monthlyZoom = Number(button.dataset.months);
+  document.querySelectorAll('#monthlyZoom button').forEach(item => item.classList.toggle('active', item === button));
+  if (lastAnalytics) renderDashboard(lastAnalytics);
+});
 
 $('#newButton').addEventListener('click', () => populateForm(null));
 $('#closeDialog').addEventListener('click', () => invoiceDialog.close());
