@@ -44,7 +44,7 @@
         <div class="repository-actions"><button class="button secondary" id="chooseRepository">Escolher pasta</button><button class="button secondary" id="openRepository">Abrir pasta</button><button class="button primary" id="scanRepository">Importar agora</button></div>
       </section>
       <section class="analytics-grid">
-        <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Valores pagos por mês</h2><p>Pelo vencimento (sem vencimento: emissão da nota)</p></div><div class="zoom-label" id="monthlyZoomLabel">12 meses</div></div><div class="bar-chart" id="monthlyChart"></div></article>
+        <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Valores pagos por mês</h2><p>Pelo vencimento (sem vencimento: emissão da nota)</p></div><div class="zoom-label" id="monthlyZoomLabel">12 meses</div></div><div class="bar-chart" id="monthlyChart"></div><input type="range" class="month-scroll" id="monthlyScroll" min="0" max="0" value="0" step="1" title="Arraste para ver outros meses"></article>
         <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Maiores fornecedores</h2><p>Por valor acumulado</p></div></div><div class="rank-list" id="issuerChart"></div></article>
         <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Formas de pagamento</h2><p>Distribuição por valor</p></div></div><div class="rank-list" id="paymentChart"></div></article>
         <article class="panel analytics-card"><div class="analytics-heading"><div><h2>Produtos mais comprados</h2><p>Por quantidade total</p></div></div><div class="rank-list" id="productChart"></div></article>

@@ -181,11 +181,21 @@ function renderPayment(payment) {
 
 let monthlyZoom = 12;
 let lastAnalytics = null;
+let monthlyOffset = 0;
 
 function renderDashboard(analytics) {
   lastAnalytics = analytics;
   $('#monthlyZoomLabel').textContent = `${Math.min(monthlyZoom, analytics.months.length)} meses · roda do mouse = zoom · duplo clique = tudo`;
-  const visibleMonths = analytics.months.slice(-monthlyZoom);
+  const totalMonths = analytics.months.length;
+  const zoomSize = Math.min(monthlyZoom, totalMonths);
+  const maxOffset = Math.max(0, totalMonths - zoomSize);
+  monthlyOffset = Math.min(monthlyOffset, maxOffset);
+  const endIndex = totalMonths - monthlyOffset;
+  const visibleMonths = analytics.months.slice(endIndex - zoomSize, endIndex);
+  const scroll = $('#monthlyScroll');
+  scroll.max = maxOffset;
+  scroll.value = maxOffset - monthlyOffset;
+  scroll.disabled = maxOffset === 0;
   const maxMonth = Math.max(1, ...visibleMonths.map(item => item.totalCents));
   $('#monthlyChart').innerHTML = visibleMonths.map(item => `
     <div class="month-column" title="${escapeHtml(item.paymentCount)} pagamento(s)">
@@ -282,9 +292,16 @@ $('#monthlyChart').addEventListener('wheel', event => {
   renderDashboard(lastAnalytics);
 }, { passive: false });
 
+$('#monthlyScroll').addEventListener('input', event => {
+  if (!lastAnalytics) return;
+  monthlyOffset = Number(event.target.max) - Number(event.target.value);
+  renderDashboard(lastAnalytics);
+});
+
 $('#monthlyChart').addEventListener('dblclick', () => {
-  if (monthlyZoom === 12 || !lastAnalytics) return;
+  if ((monthlyZoom === 12 && monthlyOffset === 0) || !lastAnalytics) return;
   monthlyZoom = 12;
+  monthlyOffset = 0;
   renderDashboard(lastAnalytics);
 });
 

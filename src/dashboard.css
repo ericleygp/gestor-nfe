@@ -6,3 +6,4 @@
 #monthlyChart{cursor:ns-resize}
 .month-column:hover .month-value{overflow:visible;max-width:none;position:relative;z-index:2;color:#25332f;font-weight:700}
 .month-column:hover .month-bar{filter:brightness(.85)}
+.month-scroll{display:block;width:calc(100% - 38px);margin:0 19px 14px;accent-color:#25332f;cursor:ew-resize}.month-scroll:disabled{opacity:.35;cursor:default}
