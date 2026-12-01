@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('gestorNfe', {
   setPaymentPayToday: (paymentId, selected) => ipcRenderer.invoke('payments:set-pay-today', paymentId, selected),
   deletePayment: paymentId => ipcRenderer.invoke('payments:delete', paymentId),
   addPdfPayment: () => ipcRenderer.invoke('payments:add-pdf'),
+  addExpense: expense => ipcRenderer.invoke('payments:add-expense', expense),
   confirmPdfPayment: (uploadToken, corrections) => ipcRenderer.invoke('payments:confirm-pdf', uploadToken, corrections),
   cancelPdfPaymentReview: uploadToken => ipcRenderer.invoke('payments:cancel-pdf-review', uploadToken),
   openPaymentPdf: paymentId => ipcRenderer.invoke('payments:open-pdf', paymentId),

@@ -86,6 +86,7 @@ function registerHandlers() {
   ipcMain.handle('payments:set-paid', (_event, paymentId, paid) => database.setPaymentPaid(paymentId, paid));
   ipcMain.handle('payments:set-printed', (_event, paymentId, printed) => database.setPaymentPrinted(paymentId, printed));
   ipcMain.handle('payments:set-pay-today', (_event, paymentId, selected) => database.setPaymentPayToday(paymentId, selected));
+  ipcMain.handle('payments:add-expense', (_event, expense) => database.addExpense(expense));
   ipcMain.handle('payments:delete', (_event, paymentId) => database.deletePayment(paymentId));
   ipcMain.handle('payments:add-pdf', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {

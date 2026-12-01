@@ -33,7 +33,7 @@ function paymentLabel(value) {
 
 function isBoletoPayment(payment) {
   const method = String(payment.payment_method || '').toLocaleLowerCase('pt-BR');
-  return payment.origin === 'dda' || payment.origin === 'pdf' || ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
+  return payment.origin === 'expense' || payment.origin === 'dda' || payment.origin === 'pdf' || ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
 }
 
 function isPrintableBoleto(payment) {
@@ -139,7 +139,7 @@ function renderPayment(payment) {
   const isPaid = Boolean(payment.paid_date);
   const hasDueDate = Boolean(payment.due_date);
   const needsReview = payment.origin === 'dda' && payment.reconciliation_status === 'review';
-  const invoiceTitle = payment.origin === 'pdf'
+  const invoiceTitle = (payment.origin === 'pdf' || payment.origin === 'expense')
     ? payment.issuer_name
     : `NF-e ${payment.invoice_number || '—'} · ${payment.issuer_name || 'Emitente não informado'}`;
   const installment = payment.installment_number ? ` · Parcela ${payment.installment_number}` : '';
@@ -153,11 +153,13 @@ function renderPayment(payment) {
   const printedFlag = isPrintableBoleto(payment)
     ? `<label class="printed-flag"><input type="checkbox" data-printed-payment-id="${payment.id}" ${payment.is_printed ? 'checked' : ''} aria-label="${payment.is_printed ? 'Boleto impresso' : 'Boleto ainda não impresso'}"><span>${payment.is_printed ? 'Sim' : 'Não'}</span></label>`
     : '<span class="muted">—</span>';
-  const canSelectForToday = isPrintableBoleto(payment);
+  const canSelectForToday = isPrintableBoleto(payment) || payment.origin === 'expense';
   const payTodayFlag = canSelectForToday
     ? `<label class="printed-flag"><input type="checkbox" data-pay-today-payment-id="${payment.id}" ${payment.pay_today && !isPaid ? 'checked' : ''} ${isPaid ? 'disabled' : ''} aria-label="${payment.pay_today && !isPaid ? 'Remover da seleção para pagar hoje' : 'Selecionar para pagar hoje'}"><span>${payment.pay_today && !isPaid ? 'Sim' : 'Não'}</span></label>`
     : '<span class="muted">—</span>';
-  const secondary = payment.origin === 'pdf'
+  const secondary = payment.origin === 'expense'
+    ? (payment.document_number ? escapeHtml(payment.document_number) : 'Despesa avulsa')
+    : payment.origin === 'pdf'
     ? `${payment.document_number ? `Doc. ${escapeHtml(payment.document_number)} · ` : ''}PDF anexado`
     : payment.origin === 'dda'
     ? `${payment.document_number ? `Doc. ${escapeHtml(payment.document_number)}` : 'Conta DDA'}${payment.bank_name ? ` · ${escapeHtml(payment.bank_name)}` : ''}${payment.limit_date ? ` · Limite ${datePt(payment.limit_date)}` : ''}`
@@ -532,6 +534,46 @@ $('#clearPaymentDateFilter').addEventListener('click', () => {
   $('#paymentDueDateTo').value = '';
   refreshPayments().catch(error => toast(error.message, true));
 });
+function todayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+$('#addExpenseButton').addEventListener('click', () => {
+  $('#expenseForm').reset();
+  $('#expenseDueDate').value = todayIso();
+  $('#expensePaidDateLabel').hidden = true;
+  $('#expenseDialog').showModal();
+});
+$('#expensePaid').addEventListener('change', event => {
+  $('#expensePaidDateLabel').hidden = !event.target.checked;
+  if (event.target.checked && !$('#expensePaidDate').value) $('#expensePaidDate').value = todayIso();
+});
+$('#cancelExpense').addEventListener('click', () => $('#expenseDialog').close());
+$('#closeExpense').addEventListener('click', () => $('#expenseDialog').close());
+$('#expenseForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const saveButton = $('#saveExpense');
+  saveButton.disabled = true;
+  try {
+    const amountCents = centsFromInput($('#expenseAmount').value);
+    await window.gestorNfe.addExpense({
+      description: $('#expenseDescription').value,
+      note: $('#expenseNote').value,
+      amountCents,
+      dueDate: $('#expenseDueDate').value,
+      paidDate: $('#expensePaid').checked ? $('#expensePaidDate').value : ''
+    });
+    $('#expenseDialog').close();
+    await refresh();
+    toast(`Despesa lançada: ${$('#expenseDescription').value.trim()} · ${money(amountCents)}.`);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    saveButton.disabled = false;
+  }
+});
+
 $('#addPdfPaymentButton').addEventListener('click', async event => {
   const uploadButton = event.currentTarget;
   uploadButton.disabled = true;

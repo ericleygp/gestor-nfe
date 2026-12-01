@@ -75,6 +75,7 @@
           <div><h2>Vencimentos e pagamentos</h2><p>Ordenados pela data de vencimento. O status pago depende da data de pagamento registrada na nota.</p></div>
           <div class="payment-filters">
             <button class="button secondary" id="addPdfPaymentButton" type="button">＋ Enviar boleto/guia PDF</button>
+            <button class="button secondary" id="addExpenseButton" type="button">＋ Despesa avulsa</button>
             <button class="button secondary" id="importDdaButton">Importar DDA</button>
             <label class="search"><span>⌕</span><input id="paymentSearch" placeholder="Buscar empresa ou NF-e..."></label>
             <select id="paymentStatusFilter" aria-label="Filtrar por status">
@@ -143,6 +144,27 @@
         <button type="button" class="button secondary" id="cancelPaymentReview">Cancelar</button>
         <span class="spacer"></span>
         <button type="submit" class="button primary" id="confirmPaymentReview">Confirmar e aprender</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="expenseDialog" class="payment-review-dialog">
+    <form id="expenseForm" method="dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">LANÇAMENTO MANUAL</p><h2>Despesa avulsa</h2></div>
+        <button type="button" class="icon-button" id="closeExpense" aria-label="Cancelar">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="full">Descrição<input id="expenseDescription" required maxlength="200" placeholder="Ex.: Cartão Stone"></label>
+        <label>Valor (R$)<input id="expenseAmount" inputmode="decimal" required></label>
+        <label>Vencimento<input id="expenseDueDate" type="date" required></label>
+        <label class="full">Observação (opcional)<input id="expenseNote" maxlength="200"></label>
+        <label class="full"><span><input id="expensePaid" type="checkbox"> Já foi pago</span></label>
+        <label id="expensePaidDateLabel" hidden>Data do pagamento<input id="expensePaidDate" type="date"></label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="button secondary" id="cancelExpense">Cancelar</button>
+        <span class="spacer"></span>
+        <button type="submit" class="button primary" id="saveExpense">Salvar despesa</button>
       </div>
     </form>
   </dialog>

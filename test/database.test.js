@@ -579,3 +579,32 @@ test('keeps an old invoice visible after its payments are edited', async t => {
   assert.equal(rows[0].due_date, '2026-11-05');
   database.close();
 });
+
+test('lets the user add, pay, select for today and delete a standalone expense', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gestor-nfe-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const database = await InvoiceDatabase.open(path.join(directory, 'notas.sqlite'));
+
+  assert.throws(() => database.addExpense({ description: '', amountCents: 100, dueDate: '2026-12-10' }), /descrição/i);
+  assert.throws(() => database.addExpense({ description: 'Cartão', amountCents: 0, dueDate: '2026-12-10' }), /valor/i);
+  assert.throws(() => database.addExpense({ description: 'Cartão', amountCents: 100, dueDate: '' }), /vencimento/i);
+
+  const id = database.addExpense({ description: 'Cartão Stone', amountCents: 123456, dueDate: '2026-12-10', note: 'Fatura de dezembro' });
+  const listed = database.listPayments().find(payment => payment.id === id);
+  assert.equal(listed.origin, 'expense');
+  assert.equal(listed.issuer_name, 'Cartão Stone');
+  assert.equal(listed.amount_cents, 123456);
+  assert.equal(listed.paid_date, '');
+
+  assert.equal(database.setPaymentPayToday(id, true), true);
+  assert.match(database.setPaymentPaid(id, true), /^\d{4}-\d{2}-\d{2}$/);
+  const paid = database.listPayments().find(payment => payment.id === id);
+  assert.equal(paid.pay_today, 0);
+  assert.notEqual(paid.paid_date, '');
+
+  const alreadyPaid = database.addExpense({ description: 'Energia', amountCents: 5000, dueDate: '2026-11-05', paidDate: '2026-11-04' });
+  assert.equal(database.listPayments().find(payment => payment.id === alreadyPaid).paid_date, '2026-11-04');
+
+  database.deletePayment(id);
+  assert.equal(database.listPayments().some(payment => payment.id === id), false);
+});

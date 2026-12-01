@@ -248,7 +248,7 @@ class InvoiceDatabase {
         UNION ALL
         SELECT -(id + ?) AS id, '' AS access_key, company_name AS issuer_name,
           document_number AS invoice_number, payment_method, amount_cents, '' AS installment_number,
-          due_date, paid_date, is_printed, pay_today, 'pdf' AS origin, '' AS bank_name, '' AS limit_date,
+          due_date, paid_date, is_printed, pay_today, CASE WHEN pdf_path = '' THEN 'expense' ELSE 'pdf' END AS origin, '' AS bank_name, '' AS limit_date,
           'added' AS reconciliation_status, document_number, pdf_path
         FROM pdf_payments WHERE is_deleted = 0
       )
@@ -498,6 +498,26 @@ class InvoiceDatabase {
     }
     run(this.db, 'UPDATE invoice_payments SET is_deleted = 1 WHERE id = ?', [id]);
     this.save();
+  }
+
+  addExpense(expense) {
+    const description = String((expense && expense.description) || '').trim();
+    const note = String((expense && expense.note) || '').trim();
+    const amountCents = Number(expense && expense.amountCents);
+    const dueDate = String((expense && expense.dueDate) || '');
+    const paidDate = String((expense && expense.paidDate) || '');
+    if (!description) throw new Error('Informe a descrição da despesa.');
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error('Informe um valor maior que zero.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('Informe a data de vencimento.');
+    if (paidDate && !/^\d{4}-\d{2}-\d{2}$/.test(paidDate)) throw new Error('Data de pagamento inválida.');
+    run(this.db, `INSERT INTO pdf_payments (
+      company_name, document_number, payment_method, amount_cents, due_date, paid_date,
+      pdf_path, pdf_sha256, created_at
+    ) VALUES (?, ?, 'Despesa', ?, ?, ?, '', ?, ?)`,
+    [description, note, amountCents, dueDate, paidDate, `manual-${crypto.randomUUID()}`, new Date().toISOString()]);
+    const id = this.db.exec('SELECT last_insert_rowid() AS id')[0].values[0][0];
+    this.save();
+    return -(id + PDF_PAYMENT_ID_OFFSET);
   }
 
   addPdfPayment(payment, pdfPath, pdfSha256, learnedLayoutSignature = '') {
