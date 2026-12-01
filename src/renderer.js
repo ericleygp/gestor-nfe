@@ -184,6 +184,7 @@ let lastAnalytics = null;
 
 function renderDashboard(analytics) {
   lastAnalytics = analytics;
+  $('#monthlyZoomLabel').textContent = `${Math.min(monthlyZoom, analytics.months.length)} meses · roda do mouse = zoom · duplo clique = tudo`;
   const visibleMonths = analytics.months.slice(-monthlyZoom);
   const maxMonth = Math.max(1, ...visibleMonths.map(item => item.totalCents));
   $('#monthlyChart').innerHTML = visibleMonths.map(item => `
@@ -269,12 +270,22 @@ function populateForm(invoice) {
   invoiceDialog.showModal();
 }
 
-$('#monthlyZoom').addEventListener('click', event => {
-  const button = event.target.closest('button[data-months]');
-  if (!button) return;
-  monthlyZoom = Number(button.dataset.months);
-  document.querySelectorAll('#monthlyZoom button').forEach(item => item.classList.toggle('active', item === button));
-  if (lastAnalytics) renderDashboard(lastAnalytics);
+let lastWheel = 0;
+$('#monthlyChart').addEventListener('wheel', event => {
+  event.preventDefault();
+  const now = Date.now();
+  if (now - lastWheel < 90) return;
+  lastWheel = now;
+  const next = Math.min(12, Math.max(3, monthlyZoom + (event.deltaY > 0 ? 1 : -1)));
+  if (next === monthlyZoom || !lastAnalytics) return;
+  monthlyZoom = next;
+  renderDashboard(lastAnalytics);
+}, { passive: false });
+
+$('#monthlyChart').addEventListener('dblclick', () => {
+  if (monthlyZoom === 12 || !lastAnalytics) return;
+  monthlyZoom = 12;
+  renderDashboard(lastAnalytics);
 });
 
 $('#newButton').addEventListener('click', () => populateForm(null));
