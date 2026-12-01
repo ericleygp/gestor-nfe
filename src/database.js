@@ -446,7 +446,7 @@ class InvoiceDatabase {
       table = 'dda_payments';
       rowId = -id;
       payment = queryAll(this.db,
-        "SELECT paid_date FROM dda_payments WHERE id = ? AND reconciliation_status = 'added'", [rowId])[0];
+        "SELECT paid_date FROM dda_payments WHERE id = ? AND reconciliation_status IN ('added', 'review')", [rowId])[0];
     } else {
       table = 'invoice_payments';
       rowId = id;

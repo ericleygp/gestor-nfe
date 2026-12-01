@@ -153,8 +153,7 @@ function renderPayment(payment) {
   const printedFlag = isPrintableBoleto(payment)
     ? `<label class="printed-flag"><input type="checkbox" data-printed-payment-id="${payment.id}" ${payment.is_printed ? 'checked' : ''} aria-label="${payment.is_printed ? 'Boleto impresso' : 'Boleto ainda não impresso'}"><span>${payment.is_printed ? 'Sim' : 'Não'}</span></label>`
     : '<span class="muted">—</span>';
-  const canSelectForToday = isPrintableBoleto(payment) &&
-    !(payment.origin === 'dda' && payment.reconciliation_status === 'review');
+  const canSelectForToday = isPrintableBoleto(payment);
   const payTodayFlag = canSelectForToday
     ? `<label class="printed-flag"><input type="checkbox" data-pay-today-payment-id="${payment.id}" ${payment.pay_today && !isPaid ? 'checked' : ''} ${isPaid ? 'disabled' : ''} aria-label="${payment.pay_today && !isPaid ? 'Remover da seleção para pagar hoje' : 'Selecionar para pagar hoje'}"><span>${payment.pay_today && !isPaid ? 'Sim' : 'Não'}</span></label>`
     : '<span class="muted">—</span>';
