@@ -14,6 +14,7 @@
     <div class="sidebar-label">GERENCIAMENTO</div>
     <button class="nav-item active" id="navInvoices"><span>▦</span> Notas fiscais</button>
     <button class="nav-item" id="navPayments"><span>◷</span> Boletos e pagamentos</button>
+    <button class="nav-item" id="navSuppliers"><span>◈</span> Fornecedores</button>
     <button class="nav-item" id="navDashboard"><span>▤</span> Análises</button>
     <div class="sidebar-footer"><span class="status-dot"></span> Dados armazenados neste computador</div>
   </aside>
@@ -107,6 +108,24 @@
       <footer class="page-footer">Para registrar ou corrigir uma data de pagamento, abra a NF-e e atualize os pagamentos/boletos.</footer>
     </section>
 
+    <section class="content hidden" id="suppliersSection">
+      <section class="panel suppliers-panel">
+        <div class="panel-heading">
+          <div><h2>Fornecedores</h2><p id="suppliersSummary">Clique no logo de um fornecedor para escolher a imagem dele.</p></div>
+          <div class="payment-filters">
+            <label class="search"><span>⌕</span><input id="supplierSearch" placeholder="Buscar fornecedor ou CNPJ..."></label>
+            <select id="supplierSort" aria-label="Ordenar fornecedores">
+              <option value="total">Maior valor comprado</option>
+              <option value="pending">Maior valor pendente</option>
+              <option value="recent">Compra mais recente</option>
+              <option value="name">Nome (A–Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="supplier-grid" id="supplierGrid"></div>
+        <div class="empty-state" id="suppliersEmpty" style="display:none">Nenhum fornecedor encontrado.</div>
+      </section>
+    </section>
   </main>
 
   <dialog id="invoiceDialog">

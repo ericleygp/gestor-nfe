@@ -608,3 +608,25 @@ test('lets the user add, pay, select for today and delete a standalone expense',
   database.deletePayment(id);
   assert.equal(database.listPayments().some(payment => payment.id === id), false);
 });
+
+test('lists suppliers with their totals and stores, replaces and removes a local logo', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gestor-nfe-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const database = await InvoiceDatabase.open(path.join(directory, 'notas.sqlite'));
+  database.saveInvoice(parseNfe(xml), { replaceImportedDetails: true });
+
+  const { suppliers, logos } = database.listSuppliers();
+  assert.equal(suppliers.length, 1);
+  assert.equal(suppliers[0].invoiceCount, 1);
+  assert.ok(suppliers[0].totalCents > 0);
+  assert.deepEqual(logos, {});
+
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  database.setSupplierLogo('EMPRESA EMITENTE', png);
+  assert.equal(database.listSuppliers().logos['EMPRESA EMITENTE'], png);
+  assert.throws(() => database.setSupplierLogo('EMPRESA EMITENTE', 'data:text/html;base64,AAAA'), /logo/i);
+  assert.throws(() => database.setSupplierLogo('../x', png), /inválido/i);
+
+  database.setSupplierLogo('EMPRESA EMITENTE', '');
+  assert.deepEqual(database.listSuppliers().logos, {});
+});

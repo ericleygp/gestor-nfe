@@ -740,6 +740,35 @@ class InvoiceDatabase {
     this.save();
   }
 
+  listSuppliers() {
+    const suppliers = queryAll(this.db, `
+      SELECT issuer_name, issuer_tax_id, COUNT(*) AS invoice_count,
+        SUM(total_cents) AS total_cents, MAX(issue_date) AS last_date
+      FROM invoices WHERE issuer_name != ''
+      GROUP BY issuer_tax_id, issuer_name
+    `).map(row => ({
+      issuerName: row.issuer_name, issuerTaxId: row.issuer_tax_id,
+      invoiceCount: Number(row.invoice_count), totalCents: Number(row.total_cents), lastDate: row.last_date || ''
+    }));
+    const logos = {};
+    queryAll(this.db, "SELECT setting_key, setting_value FROM app_settings WHERE setting_key LIKE 'supplier_logo:%'")
+      .forEach(row => { logos[row.setting_key.slice('supplier_logo:'.length)] = row.setting_value; });
+    return { suppliers, logos };
+  }
+
+  setSupplierLogo(key, dataUrl) {
+    const supplierKey = String(key || '');
+    if (!/^[A-Z0-9 ]{1,200}$/.test(supplierKey)) throw new Error('Fornecedor inválido.');
+    if (!dataUrl) {
+      run(this.db, 'DELETE FROM app_settings WHERE setting_key = ?', [`supplier_logo:${supplierKey}`]);
+      this.save();
+      return;
+    }
+    const value = String(dataUrl);
+    if (!value.startsWith('data:image/png;base64,') || value.length > 600000) throw new Error('Imagem de logo inválida ou muito grande.');
+    this.setSetting(`supplier_logo:${supplierKey}`, value);
+  }
+
   getSetting(key) {
     const row = queryAll(this.db, 'SELECT setting_value FROM app_settings WHERE setting_key = ?', [key])[0];
     return row && row.setting_value;

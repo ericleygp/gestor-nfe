@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -87,6 +87,22 @@ function registerHandlers() {
   ipcMain.handle('payments:set-printed', (_event, paymentId, printed) => database.setPaymentPrinted(paymentId, printed));
   ipcMain.handle('payments:set-pay-today', (_event, paymentId, selected) => database.setPaymentPayToday(paymentId, selected));
   ipcMain.handle('payments:add-expense', (_event, expense) => database.addExpense(expense));
+  ipcMain.handle('suppliers:list', () => database.listSuppliers());
+  ipcMain.handle('suppliers:choose-logo', async (_event, key) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Escolher o logo do fornecedor',
+      properties: ['openFile'],
+      filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return false;
+    const image = nativeImage.createFromPath(result.filePaths[0]);
+    if (image.isEmpty()) throw new Error('Não foi possível abrir essa imagem.');
+    const size = image.getSize();
+    const resized = size.width > 192 ? image.resize({ width: 192, quality: 'best' }) : image;
+    database.setSupplierLogo(String(key || ''), resized.toDataURL());
+    return true;
+  });
+  ipcMain.handle('suppliers:clear-logo', (_event, key) => database.setSupplierLogo(String(key || ''), ''));
   ipcMain.handle('payments:delete', (_event, paymentId) => database.deletePayment(paymentId));
   ipcMain.handle('payments:add-pdf', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {

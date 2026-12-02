@@ -508,20 +508,148 @@ $('#navInvoices').addEventListener('click', () => {
 $('#navPayments').addEventListener('click', () => {
   showSection('payments');
 });
+$('#navSuppliers').addEventListener('click', () => {
+  showSection('suppliers');
+});
 $('#navDashboard').addEventListener('click', () => {
   showSection('invoices');
   $('#monthlyChart').closest('.analytics-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
+let suppliersList = [];
+let supplierLogos = {};
+
+function supplierKey(name) {
+  return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+function formatTaxId(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 14) return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  if (digits.length === 11) return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+  return String(value || '');
+}
+
+function supplierAvatar(supplier) {
+  const logo = supplierLogos[supplier.key];
+  if (logo) return `<img src="${escapeHtml(logo)}" alt="Logo de ${escapeHtml(supplier.name)}">`;
+  let hash = 0;
+  for (const character of supplier.key) hash = (hash * 31 + character.charCodeAt(0)) % 360;
+  const words = supplier.key.split(' ').filter(word => word.length > 1);
+  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)) || '?';
+  return `<span class="supplier-initials" style="background:linear-gradient(135deg,hsl(${hash} 45% 46%),hsl(${(hash + 30) % 360} 50% 34%))">${escapeHtml(initials)}</span>`;
+}
+
+function renderSupplier(supplier) {
+  const hasLogo = Boolean(supplierLogos[supplier.key]);
+  const key = escapeHtml(supplier.key);
+  return `<article class="supplier-card">
+    <div class="supplier-head">
+      <button type="button" class="supplier-logo" data-supplier-logo="${key}" title="Escolher logo">${supplierAvatar(supplier)}</button>
+      <div class="supplier-id"><h3>${escapeHtml(supplier.name)}</h3><p>${supplier.taxId ? escapeHtml(formatTaxId(supplier.taxId)) : 'CNPJ não informado'}</p></div>
+    </div>
+    <dl class="supplier-stats">
+      <div><dt>Notas</dt><dd>${supplier.invoiceCount}</dd></div>
+      <div><dt>Total comprado</dt><dd>${money(supplier.totalCents)}</dd></div>
+      <div><dt>A pagar</dt><dd class="${supplier.pendingCents ? 'supplier-pending' : ''}">${money(supplier.pendingCents)}</dd></div>
+      <div><dt>Última compra</dt><dd>${supplier.lastDate ? datePt(supplier.lastDate) : '—'}</dd></div>
+    </dl>
+    <div class="supplier-actions">
+      <button type="button" class="button secondary" data-supplier-logo="${key}">${hasLogo ? 'Trocar logo' : 'Escolher logo'}</button>
+      ${hasLogo ? `<button type="button" class="button secondary" data-supplier-clear="${key}">Remover logo</button>` : ''}
+    </div>
+  </article>`;
+}
+
+function renderSuppliers() {
+  const search = $('#supplierSearch').value.trim().toLocaleLowerCase('pt-BR');
+  const digits = search.replace(/\D/g, '');
+  const sort = $('#supplierSort').value;
+  const list = suppliersList.filter(supplier => !search ||
+    supplier.name.toLocaleLowerCase('pt-BR').includes(search) ||
+    (digits && supplier.taxId.replace(/\D/g, '').includes(digits)));
+  const sorters = {
+    total: (a, b) => b.totalCents - a.totalCents,
+    pending: (a, b) => b.pendingCents - a.pendingCents,
+    recent: (a, b) => String(b.lastDate).localeCompare(String(a.lastDate)),
+    name: (a, b) => a.name.localeCompare(b.name, 'pt-BR')
+  };
+  list.sort(sorters[sort] || sorters.total);
+  $('#supplierGrid').innerHTML = list.map(renderSupplier).join('');
+  $('#suppliersEmpty').style.display = list.length ? 'none' : 'block';
+  $('#suppliersSummary').textContent = `${suppliersList.length} fornecedor(es). Clique no logo para escolher a imagem de cada um.`;
+}
+
+async function refreshSuppliers() {
+  const [data, allPayments] = await Promise.all([window.gestorNfe.listSuppliers(), window.gestorNfe.listPayments()]);
+  supplierLogos = data.logos || {};
+  const byKey = new Map();
+  const ensure = (name, taxId) => {
+    const key = supplierKey(name);
+    if (!key) return null;
+    if (!byKey.has(key)) {
+      byKey.set(key, { key, name, taxId: taxId || '', invoiceCount: 0, totalCents: 0, lastDate: '', pendingCents: 0 });
+    }
+    const entry = byKey.get(key);
+    if (!entry.taxId && taxId) entry.taxId = taxId;
+    return entry;
+  };
+  data.suppliers.forEach(row => {
+    const entry = ensure(row.issuerName, row.issuerTaxId);
+    if (!entry) return;
+    entry.invoiceCount += row.invoiceCount;
+    entry.totalCents += row.totalCents;
+    if (row.lastDate > entry.lastDate) entry.lastDate = row.lastDate;
+  });
+  const findMatch = key => {
+    if (byKey.has(key)) return byKey.get(key);
+    if (key.length < 12) return null;
+    for (const [candidate, entry] of byKey) {
+      if (candidate.startsWith(key) || (candidate.length >= 12 && key.startsWith(candidate))) return entry;
+    }
+    return null;
+  };
+  allPayments.forEach(payment => {
+    if (payment.paid_date) return;
+    const key = supplierKey(payment.issuer_name);
+    if (!key) return;
+    const entry = findMatch(key) || ensure(payment.issuer_name, '');
+    entry.pendingCents += payment.amount_cents;
+  });
+  suppliersList = [...byKey.values()];
+  renderSuppliers();
+}
+
+$('#supplierSearch').addEventListener('input', renderSuppliers);
+$('#supplierSort').addEventListener('change', renderSuppliers);
+$('#supplierGrid').addEventListener('click', async event => {
+  const chooseButton = event.target.closest('[data-supplier-logo]');
+  const clearButton = event.target.closest('[data-supplier-clear]');
+  try {
+    if (chooseButton) {
+      if (await window.gestorNfe.chooseSupplierLogo(chooseButton.dataset.supplierLogo)) await refreshSuppliers();
+    } else if (clearButton) {
+      await window.gestorNfe.clearSupplierLogo(clearButton.dataset.supplierClear);
+      await refreshSuppliers();
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
 function showSection(section) {
-  const isPayments = section === 'payments';
-  $('#invoiceSection').classList.toggle('hidden', isPayments);
-  $('#paymentsSection').classList.toggle('hidden', !isPayments);
-  $('#navInvoices').classList.toggle('active', !isPayments);
-  $('#navPayments').classList.toggle('active', isPayments);
+  const titles = { invoices: 'Notas fiscais', payments: 'Boletos e pagamentos', suppliers: 'Fornecedores' };
+  $('#invoiceSection').classList.toggle('hidden', section !== 'invoices');
+  $('#paymentsSection').classList.toggle('hidden', section !== 'payments');
+  $('#suppliersSection').classList.toggle('hidden', section !== 'suppliers');
+  $('#navInvoices').classList.toggle('active', section === 'invoices');
+  $('#navPayments').classList.toggle('active', section === 'payments');
+  $('#navSuppliers').classList.toggle('active', section === 'suppliers');
   $('#navDashboard').classList.remove('active');
-  $('#pageTitle').textContent = isPayments ? 'Boletos e pagamentos' : 'Notas fiscais';
-  if (isPayments) refreshPayments().catch(error => toast(error.message, true));
+  $('#pageTitle').textContent = titles[section] || 'Notas fiscais';
+  if (section === 'payments') refreshPayments().catch(error => toast(error.message, true));
+  if (section === 'suppliers') refreshSuppliers().catch(error => toast(error.message, true));
 }
 
 $('#paymentSearch').addEventListener('input', () => refreshPayments().catch(error => toast(error.message, true)));
