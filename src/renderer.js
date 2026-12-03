@@ -622,6 +622,25 @@ async function refreshSuppliers() {
 }
 
 $('#supplierSearch').addEventListener('input', renderSuppliers);
+$('#fetchLogosButton').addEventListener('click', async () => {
+  const button = $('#fetchLogosButton');
+  const items = suppliersList.filter(item => !supplierLogos[item.key] && item.taxId).map(item => ({ key: item.key, taxId: item.taxId }));
+  if (!items.length) { $('#suppliersSummary').textContent = 'Todos os fornecedores com CNPJ já têm logo.'; return; }
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = 'Buscando...';
+  $('#suppliersSummary').textContent = `Buscando logos de ${items.length} fornecedor(es). Pode levar alguns minutos...`;
+  try {
+    const result = await window.gestorNfe.fetchSupplierLogos(items);
+    await refreshSuppliers();
+    $('#suppliersSummary').textContent = `Logos encontrados: ${result.found}. Sem site no cadastro: ${result.noSite}. Site sem ícone: ${result.noIcon}.`;
+  } catch (error) {
+    $('#suppliersSummary').textContent = 'Não foi possível buscar os logos agora.';
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+});
 $('#supplierSort').addEventListener('change', renderSuppliers);
 $('#supplierGrid').addEventListener('click', async event => {
   const chooseButton = event.target.closest('[data-supplier-logo]');

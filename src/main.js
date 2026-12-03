@@ -7,6 +7,7 @@ const { parseNfe } = require('./invoice-parser');
 const { parseDdaHtml } = require('./dda-parser');
 const { extractPaymentDocumentFromPdf } = require('./payment-pdf-parser');
 const { scanRepository: scanRepositoryFiles } = require('./repository');
+const { findCompanyDomain, downloadIconCandidates } = require('./logo-finder');
 
 let database;
 let mainWindow;
@@ -101,6 +102,29 @@ function registerHandlers() {
     const resized = size.width > 192 ? image.resize({ width: 192, quality: 'best' }) : image;
     database.setSupplierLogo(String(key || ''), resized.toDataURL());
     return true;
+  });
+  ipcMain.handle('suppliers:fetch-logos', async (_event, items) => {
+    const { net } = require('electron');
+    const fetchFn = (url, options) => net.fetch(url, options);
+    const result = { found: 0, noSite: 0, noIcon: 0 };
+    for (const item of Array.isArray(items) ? items.slice(0, 300) : []) {
+      try {
+        const domain = await findCompanyDomain(fetchFn, item.taxId);
+        if (!domain) { result.noSite += 1; continue; }
+        let saved = false;
+        for (const candidate of await downloadIconCandidates(fetchFn, domain)) {
+          const image = nativeImage.createFromBuffer(candidate.buffer);
+          if (image.isEmpty() || image.getSize().width < 32) continue;
+          const size = image.getSize();
+          const resized = size.width > 192 ? image.resize({ width: 192, quality: 'best' }) : image;
+          database.setSupplierLogo(String(item.key || ''), resized.toDataURL());
+          saved = true;
+          break;
+        }
+        if (saved) result.found += 1; else result.noIcon += 1;
+      } catch (error) { result.noIcon += 1; }
+    }
+    return result;
   });
   ipcMain.handle('suppliers:clear-logo', (_event, key) => database.setSupplierLogo(String(key || ''), ''));
   ipcMain.handle('payments:delete', (_event, paymentId) => database.deletePayment(paymentId));

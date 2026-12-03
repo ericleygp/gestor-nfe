@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('gestorNfe', {
   listSuppliers: () => ipcRenderer.invoke('suppliers:list'),
   chooseSupplierLogo: key => ipcRenderer.invoke('suppliers:choose-logo', key),
   clearSupplierLogo: key => ipcRenderer.invoke('suppliers:clear-logo', key),
+  fetchSupplierLogos: items => ipcRenderer.invoke('suppliers:fetch-logos', items),
   addExpense: expense => ipcRenderer.invoke('payments:add-expense', expense),
   confirmPdfPayment: (uploadToken, corrections) => ipcRenderer.invoke('payments:confirm-pdf', uploadToken, corrections),
   cancelPdfPaymentReview: uploadToken => ipcRenderer.invoke('payments:cancel-pdf-review', uploadToken),
