@@ -544,7 +544,7 @@ function supplierAvatar(supplier) {
 function renderSupplier(supplier) {
   const hasLogo = Boolean(supplierLogos[supplier.key]);
   const key = escapeHtml(supplier.key);
-  return `<article class="supplier-card">
+  return `<article class="supplier-card" data-supplier-key="${key}" title="Ver análise do fornecedor">
     <div class="supplier-head">
       <button type="button" class="supplier-logo" data-supplier-logo="${key}" title="Escolher logo">${supplierAvatar(supplier)}</button>
       <div class="supplier-id"><h3>${escapeHtml(supplier.name)}</h3><p>${supplier.taxId ? escapeHtml(formatTaxId(supplier.taxId)) : 'CNPJ não informado'}</p></div>
@@ -578,7 +578,7 @@ function renderSuppliers() {
   list.sort(sorters[sort] || sorters.total);
   $('#supplierGrid').innerHTML = list.map(renderSupplier).join('');
   $('#suppliersEmpty').style.display = list.length ? 'none' : 'block';
-  $('#suppliersSummary').textContent = `${suppliersList.length} fornecedor(es). Clique no logo para escolher a imagem de cada um.`;
+  $('#suppliersSummary').textContent = `${suppliersList.length} fornecedor(es). Clique em um card para ver a análise do fornecedor.`;
 }
 
 async function refreshSuppliers() {
@@ -646,6 +646,11 @@ $('#supplierGrid').addEventListener('click', async event => {
   const chooseButton = event.target.closest('[data-supplier-logo]');
   const clearButton = event.target.closest('[data-supplier-clear]');
   try {
+    if (!chooseButton && !clearButton) {
+      const card = event.target.closest('[data-supplier-key]');
+      if (card) await openSupplierAnalysis(card.dataset.supplierKey);
+      return;
+    }
     if (chooseButton) {
       if (await window.gestorNfe.chooseSupplierLogo(chooseButton.dataset.supplierLogo)) await refreshSuppliers();
     } else if (clearButton) {
@@ -654,6 +659,121 @@ $('#supplierGrid').addEventListener('click', async event => {
     }
   } catch (error) {
     toast(error.message, true);
+  }
+});
+
+let supplierDetailState = null;
+
+function closeSupplierDetail() {
+  supplierDetailState = null;
+  $('#supplierDetail').classList.add('hidden');
+  $('#supplierDetail').innerHTML = '';
+  document.querySelector('.suppliers-panel').classList.remove('hidden');
+}
+
+function formatQuantity(value) {
+  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(value);
+}
+
+function formatPercent(value) {
+  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value)}%`;
+}
+
+function plural(count, one, many) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function renderSupplierDetail() {
+  const { supplier, analysis, mode, showAll } = supplierDetailState;
+  const payments = analysis.payments;
+  const ranking = (mode === 'quantity' ? analysis.products.byQuantity : analysis.products.byValue);
+  const rows = showAll ? ranking : ranking.slice(0, 15);
+  const maxMonth = Math.max(1, ...analysis.monthly.map(month => month.totalCents));
+  const statusLabel = { paid: ['Pago', 'badge-paid'], pending: ['Pendente', 'badge-pending'], partial: ['Parcial', 'badge-partial'], none: ['—', ''] };
+  const kpi = (label, value, note) => `<div class="detail-kpi"><span>${label}</span><strong>${value}</strong><small>${note || '&nbsp;'}</small></div>`;
+
+  const bars = analysis.monthly.map(month => {
+    const height = Math.round((month.totalCents / maxMonth) * 100);
+    const label = `${month.month.slice(5, 7)}/${month.month.slice(2, 4)}`;
+    return `<div class="detail-bar ${month.totalCents ? '' : 'empty'}" title="${label}: ${money(month.totalCents)}"><i style="height:${height}%"></i><small>${label}</small></div>`;
+  }).join('');
+
+  const productRows = rows.map((product, index) => `<tr>
+    <td>${index + 1}</td><td>${escapeHtml(product.name)}</td>
+    <td class="align-right">${formatQuantity(product.quantity)} ${escapeHtml(product.unit)}</td>
+    <td class="align-right">${money(product.totalCents)}</td>
+    <td class="align-right">${product.purchases}</td>
+    <td class="align-right">${money(product.avgUnitCents)}</td>
+    <td class="align-right">${money(product.lastUnitCents)}</td>
+    <td class="align-right">${product.variationPct === null ? '—' : `<span class="${product.variationPct > 0 ? 'price-up' : product.variationPct < 0 ? 'price-down' : ''}">${product.variationPct > 0 ? '+' : ''}${formatPercent(product.variationPct)}</span>`}</td>
+  </tr>`).join('');
+
+  const alerts = analysis.priceAlerts.length
+    ? `<table class="detail-table"><thead><tr><th>PRODUTO</th><th class="align-right">1ª COMPRA</th><th class="align-right">ÚLTIMA</th><th class="align-right">VARIAÇÃO</th></tr></thead><tbody>${analysis.priceAlerts.map(product => `<tr><td>${escapeHtml(product.name)}</td><td class="align-right">${money(product.firstUnitCents)}</td><td class="align-right">${money(product.lastUnitCents)}</td><td class="align-right"><span class="${product.variationPct > 0 ? 'price-up' : 'price-down'}">${product.variationPct > 0 ? '+' : ''}${formatPercent(product.variationPct)}</span></td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">Nenhum produto com variação de preço de 10% ou mais entre a primeira e a última compra.</p>';
+
+  const invoiceRows = analysis.invoices.map(invoice => {
+    const [label, css] = statusLabel[invoice.status];
+    return `<tr class="invoice-link" data-open-invoice="${escapeHtml(invoice.accessKey)}"><td>${escapeHtml(invoice.number || '—')}</td><td>${datePt(invoice.date)}</td><td class="align-right">${invoice.itemCount}</td><td class="align-right">${money(invoice.totalCents)}</td><td><span class="${css}">${label}</span></td></tr>`;
+  }).join('');
+
+  $('#supplierDetail').innerHTML = `
+    <div class="detail-top">
+      <button type="button" class="button secondary" data-detail-back>← Fornecedores</button>
+      <div class="supplier-logo">${supplierAvatar(supplier)}</div>
+      <div class="supplier-id"><h3>${escapeHtml(supplier.name)}</h3><p>${supplier.taxId ? escapeHtml(formatTaxId(supplier.taxId)) : 'CNPJ não informado'}</p></div>
+    </div>
+    <div class="detail-kpis">
+      ${kpi('Total comprado', money(analysis.totalCents), analysis.shareOfTotal === null ? '' : `${formatPercent(analysis.shareOfTotal)} das suas compras`)}
+      ${kpi('Notas fiscais', analysis.invoiceCount, `Ticket médio ${money(analysis.avgTicketCents)}`)}
+      ${kpi('A pagar', money(supplier.pendingCents), payments.overdueCount ? `${plural(payments.overdueCount, 'vencido', 'vencidos')}: ${money(payments.overdueCents)}` : 'Nada vencido nas NF-e')}
+      ${kpi('Frequência', analysis.avgIntervalDays === null ? '—' : `a cada ${analysis.avgIntervalDays} dias`, `Última compra ${datePt(analysis.lastDate)}`)}
+    </div>
+    <div class="detail-row">
+      <article class="detail-card"><h3>Compras por mês</h3><p class="muted">Últimos 12 meses, pela data de emissão.</p><div class="detail-bars">${bars}</div></article>
+      <article class="detail-card"><h3>Prazo e pagamentos</h3><p class="muted">Calculado com as parcelas das NF-e.</p>
+        <ul class="detail-list">
+          <li>Prazo médio de pagamento: <b>${payments.avgTermDays === null ? '—' : `${payments.avgTermDays} dias`}</b></li>
+          <li>Parcelas pagas: <b>${payments.paidCount}</b> (${money(payments.paidCents)})</li>
+          <li>Pagas com atraso: <b>${payments.lateCount}</b>${payments.avgLateDays === null ? '' : ` (média de ${payments.avgLateDays} dias)`}</li>
+          <li>Primeira compra: <b>${datePt(analysis.firstDate)}</b></li>
+        </ul>
+      </article>
+    </div>
+    <article class="detail-card">
+      <h3>Ranking de produtos</h3>
+      <p class="muted">${plural(analysis.products.count, 'produto', 'produtos')} diferentes.${analysis.top3Share === null ? '' : ` Os 3 primeiros por valor concentram ${formatPercent(analysis.top3Share)} das compras.`}</p>
+      <div class="detail-tabs"><button type="button" data-rank-mode="value" class="${mode === 'value' ? 'active' : ''}">Por valor</button><button type="button" data-rank-mode="quantity" class="${mode === 'quantity' ? 'active' : ''}">Por quantidade</button></div>
+      ${rows.length ? `<table class="detail-table"><thead><tr><th>#</th><th>PRODUTO</th><th class="align-right">QUANTIDADE</th><th class="align-right">TOTAL</th><th class="align-right">COMPRAS</th><th class="align-right">PREÇO MÉDIO</th><th class="align-right">ÚLTIMO PREÇO</th><th class="align-right">VARIAÇÃO</th></tr></thead><tbody>${productRows}</tbody></table>` : '<p class="muted">Nenhum item cadastrado nas notas deste fornecedor.</p>'}
+      ${ranking.length > 15 ? `<button type="button" class="button secondary detail-more" data-rank-all>${showAll ? 'Mostrar só os 15 primeiros' : `Ver todos (${ranking.length})`}</button>` : ''}
+    </article>
+    <article class="detail-card"><h3>Variação de preço</h3><p class="muted">Produtos cujo preço unitário mudou 10% ou mais da primeira para a última compra (mesma unidade).</p>${alerts}</article>
+    <article class="detail-card"><h3>Notas fiscais</h3><p class="muted">Clique em uma nota para abrir.</p>
+      <table class="detail-table"><thead><tr><th>NÚMERO</th><th>EMISSÃO</th><th class="align-right">ITENS</th><th class="align-right">VALOR</th><th>PAGAMENTO</th></tr></thead><tbody>${invoiceRows}</tbody></table>
+    </article>`;
+}
+
+async function openSupplierAnalysis(key) {
+  const supplier = suppliersList.find(item => item.key === key);
+  if (!supplier) return;
+  const allInvoices = await window.gestorNfe.listInvoices('');
+  supplierDetailState = { supplier, allInvoices, analysis: SupplierAnalysis.analyze(allInvoices, supplier, todayIso()), mode: 'value', showAll: false };
+  document.querySelector('.suppliers-panel').classList.add('hidden');
+  $('#supplierDetail').classList.remove('hidden');
+  renderSupplierDetail();
+  window.scrollTo(0, 0);
+}
+
+$('#supplierDetail').addEventListener('click', event => {
+  if (!supplierDetailState) return;
+  const mode = event.target.closest('[data-rank-mode]');
+  const invoiceRow = event.target.closest('[data-open-invoice]');
+  if (event.target.closest('[data-detail-back]')) closeSupplierDetail();
+  else if (mode) { supplierDetailState.mode = mode.dataset.rankMode; renderSupplierDetail(); }
+  else if (event.target.closest('[data-rank-all]')) { supplierDetailState.showAll = !supplierDetailState.showAll; renderSupplierDetail(); }
+  else if (invoiceRow) {
+    const invoice = supplierDetailState.allInvoices.find(item => item.accessKey === invoiceRow.dataset.openInvoice);
+    if (invoice) populateForm(invoice);
   }
 });
 
@@ -668,7 +788,7 @@ function showSection(section) {
   $('#navDashboard').classList.remove('active');
   $('#pageTitle').textContent = titles[section] || 'Notas fiscais';
   if (section === 'payments') refreshPayments().catch(error => toast(error.message, true));
-  if (section === 'suppliers') refreshSuppliers().catch(error => toast(error.message, true));
+  if (section === 'suppliers') { closeSupplierDetail(); refreshSuppliers().catch(error => toast(error.message, true)); }
 }
 
 $('#paymentSearch').addEventListener('input', () => refreshPayments().catch(error => toast(error.message, true)));
