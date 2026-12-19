@@ -218,7 +218,7 @@ class InvoiceDatabase {
         'SELECT item_number, product_code, description, quantity, unit, total_cents FROM invoice_items WHERE access_key = ? ORDER BY item_number',
         [row.access_key]);
       invoice.payments = queryAll(this.db,
-        'SELECT id, payment_method, amount_cents, installment_number, due_date, paid_date FROM invoice_payments WHERE access_key = ? AND is_deleted = 0 ORDER BY due_date',
+        'SELECT id, payment_method, amount_cents, installment_number, due_date, paid_date, in_payments_tab FROM invoice_payments WHERE access_key = ? AND is_deleted = 0 ORDER BY due_date',
         [row.access_key]);
       invoice.attachments = queryAll(this.db,
         'SELECT id, file_path, original_name FROM invoice_attachments WHERE access_key = ?',
@@ -462,6 +462,20 @@ class InvoiceDatabase {
     run(this.db, `UPDATE ${table} SET pay_today = ? WHERE id = ?`, [selected ? 1 : 0, rowId]);
     this.save();
     return selected;
+  }
+
+  setInvoiceBoletosInTab(accessKey, inTab) {
+    if (typeof inTab !== 'boolean') throw new Error('Informe se os boletos devem entrar ou sair da aba.');
+    const rows = queryAll(this.db,
+      'SELECT id, payment_method FROM invoice_payments WHERE access_key = ? AND is_deleted = 0', [String(accessKey || '')]);
+    const ids = rows.filter(row => {
+      const method = String(row.payment_method || '').toLocaleLowerCase('pt-BR');
+      return ['14', '15'].includes(method) || /(boleto|duplicata)/i.test(method);
+    }).map(row => row.id);
+    if (!ids.length) throw new Error('Esta nota não tem boleto ou duplicata.');
+    ids.forEach(id => run(this.db, 'UPDATE invoice_payments SET in_payments_tab = ? WHERE id = ?', [inTab ? 1 : 0, id]));
+    this.save();
+    return ids.length;
   }
 
   deletePayment(paymentId) {

@@ -61,11 +61,16 @@ function renderInvoice(invoice) {
       return `<div>${escapeHtml(paymentLabel(payment.payment_method))} · ${money(payment.amount_cents)} <span class="${payment.paid_date ? 'paid' : 'unpaid'}">(${dateText})</span></div>`;
     }).join('')
     : '<span class="muted">Pagamento não informado</span>';
+  const boletos = invoice.payments.filter(isBoletoPayment);
+  const allInTab = boletos.length > 0 && boletos.every(payment => Number(payment.in_payments_tab) === 1);
+  const tabButton = boletos.length
+    ? `<div><button type="button" class="payment-toggle" data-invoice-tab="${escapeHtml(invoice.accessKey)}" data-in-tab="${allInTab ? '0' : '1'}" title="${allInTab ? 'Tirar os boletos desta nota da aba Boletos' : 'Mostrar os boletos desta nota na aba Boletos e pagamentos'}">${allInTab ? '✓ Na aba Boletos · remover' : '+ Colocar na aba Boletos'}</button></div>`
+    : '';
   return `<tr data-key="${escapeHtml(invoice.accessKey)}">
     <td><div class="invoice-title">NF-e ${escapeHtml(invoice.invoiceNumber || '—')} · ${escapeHtml(invoice.issuerName || 'Emitente não informado')}</div>
       <div class="invoice-sub">${invoice.recipientName ? `Destinatário: ${escapeHtml(invoice.recipientName)}<br>` : ''}${escapeHtml(invoice.accessKey)}</div></td>
     <td>${datePt(invoice.issueDate)}</td><td class="product-lines">${products}</td>
-    <td class="payment-lines">${payments}${invoice.payments.length > 3 ? `<div class="muted">+ ${invoice.payments.length - 3} parcela(s)</div>` : ''}</td>
+    <td class="payment-lines">${payments}${invoice.payments.length > 3 ? `<div class="muted">+ ${invoice.payments.length - 3} parcela(s)</div>` : ''}${tabButton}</td>
     <td class="align-right amount">${money(invoice.totalCents)}</td></tr>`;
 }
 
@@ -309,7 +314,19 @@ $('#monthlyChart').addEventListener('dblclick', () => {
 $('#newButton').addEventListener('click', () => populateForm(null));
 $('#closeDialog').addEventListener('click', () => invoiceDialog.close());
 $('#cancelDialog').addEventListener('click', () => invoiceDialog.close());
-$('#invoiceRows').addEventListener('click', event => {
+$('#invoiceRows').addEventListener('click', async event => {
+  const tabButton = event.target.closest('[data-invoice-tab]');
+  if (tabButton) {
+    try {
+      const add = tabButton.dataset.inTab === '1';
+      const count = await window.gestorNfe.setInvoiceBoletosInTab(tabButton.dataset.invoiceTab, add);
+      await refresh();
+      toast(add ? `${count} boleto(s) colocado(s) na aba Boletos e pagamentos.` : `${count} boleto(s) retirado(s) da aba Boletos e pagamentos.`);
+    } catch (error) {
+      toast(error.message, true);
+    }
+    return;
+  }
   const row = event.target.closest('tr[data-key]');
   if (row) populateForm(invoices.find(invoice => invoice.accessKey === row.dataset.key));
 });

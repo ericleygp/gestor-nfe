@@ -87,6 +87,7 @@ function registerHandlers() {
   ipcMain.handle('payments:set-paid', (_event, paymentId, paid) => database.setPaymentPaid(paymentId, paid));
   ipcMain.handle('payments:set-printed', (_event, paymentId, printed) => database.setPaymentPrinted(paymentId, printed));
   ipcMain.handle('payments:set-pay-today', (_event, paymentId, selected) => database.setPaymentPayToday(paymentId, selected));
+  ipcMain.handle('invoices:set-boletos-in-tab', (_event, accessKey, inTab) => database.setInvoiceBoletosInTab(accessKey, inTab));
   ipcMain.handle('payments:add-expense', (_event, expense) => database.addExpense(expense));
   ipcMain.handle('suppliers:list', () => database.listSuppliers());
   ipcMain.handle('suppliers:choose-logo', async (_event, key) => {

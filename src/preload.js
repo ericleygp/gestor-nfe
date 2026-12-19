@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('gestorNfe', {
   listPayments: () => ipcRenderer.invoke('payments:list'),
   setPaymentPaid: (paymentId, paid) => ipcRenderer.invoke('payments:set-paid', paymentId, paid),
   setPaymentPrinted: (paymentId, printed) => ipcRenderer.invoke('payments:set-printed', paymentId, printed),
+  setInvoiceBoletosInTab: (accessKey, inTab) => ipcRenderer.invoke('invoices:set-boletos-in-tab', accessKey, inTab),
   setPaymentPayToday: (paymentId, selected) => ipcRenderer.invoke('payments:set-pay-today', paymentId, selected),
   deletePayment: paymentId => ipcRenderer.invoke('payments:delete', paymentId),
   addPdfPayment: () => ipcRenderer.invoke('payments:add-pdf'),
