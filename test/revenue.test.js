@@ -55,3 +55,13 @@ test('mês em andamento compara vendas até o mesmo dia do ano anterior', () => 
   assert.strictEqual(rules.monthComparison(data, 2026, 12, new Date(2026, 11, 25)).previousSales, 100);
   assert.strictEqual(rules.monthComparison(data, 2026, 12, new Date(2027, 0, 5)).previousSales, 1000);
 });
+
+test('boleto vem do app a partir de dezembro de 2026', () => {
+  const data = {
+    daily: [],
+    monthly: [{ month: '2026-11', boleto_cents: 500 }, { month: '2026-12', boleto_cents: 900 }],
+    payments: [{ month: '2026-11', boleto_cents: 1 }, { month: '2026-12', boleto_cents: 70 }]
+  };
+  assert.strictEqual(rules.monthSummary(data, 2026, 11).boleto, 500);
+  assert.strictEqual(rules.monthSummary(data, 2026, 12).boleto, 70);
+});

@@ -11,7 +11,8 @@
     const total = field => days.reduce((sum, row) => sum + (row[field] || 0), 0);
     const cash = days.length ? total('cash_cents') : imported.cash_cents || 0;
     const card = days.length ? total('card_cents') : imported.card_cents || 0;
-    const boleto = imported.boleto_cents ?? (app.boleto_cents || 0);
+    // A partir de dez/2026 o boleto vem sempre dos pagamentos marcados no app.
+    const boleto = key >= '2026-12' ? app.boleto_cents || 0 : imported.boleto_cents ?? (app.boleto_cents || 0);
     const other = imported.other_cents ?? (app.expense_cents || 0);
     const revenue = cash + card;
     const expense = boleto + other;
