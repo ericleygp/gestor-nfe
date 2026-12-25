@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { InvoiceDatabase } = require('./database');
+const { parseRevenueWorkbook } = require('./revenue-import');
 const { parseNfe } = require('./invoice-parser');
 const { parseDdaHtml } = require('./dda-parser');
 const { extractPaymentDocumentFromPdf } = require('./payment-pdf-parser');
@@ -89,6 +90,18 @@ function registerHandlers() {
   ipcMain.handle('payments:set-pay-today', (_event, paymentId, selected) => database.setPaymentPayToday(paymentId, selected));
   ipcMain.handle('invoices:set-boletos-in-tab', (_event, accessKey, inTab) => database.setInvoiceBoletosInTab(accessKey, inTab));
   ipcMain.handle('payments:add-expense', (_event, expense) => database.addExpense(expense));
+  ipcMain.handle('revenue:get', () => database.getRevenue());
+  ipcMain.handle('revenue:set-day', (_event, day, cash, card) => database.setRevenueDay(day, cash, card));
+  ipcMain.handle('revenue:set-other', (_event, month, other) => database.setRevenueOther(month, other));
+  ipcMain.handle('revenue:import', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importar faturamento da planilha',
+      properties: ['openFile'],
+      filters: [{ name: 'Planilha do Excel', extensions: ['xlsx'] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return database.importRevenue(parseRevenueWorkbook(fs.readFileSync(result.filePaths[0])));
+  });
   ipcMain.handle('suppliers:list', () => database.listSuppliers());
   ipcMain.handle('suppliers:choose-logo', async (_event, key) => {
     const result = await dialog.showOpenDialog(mainWindow, {

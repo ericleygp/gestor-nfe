@@ -15,6 +15,7 @@
     <button class="nav-item active" id="navInvoices"><span>▦</span> Notas fiscais</button>
     <button class="nav-item" id="navPayments"><span>◷</span> Boletos e pagamentos</button>
     <button class="nav-item" id="navSuppliers"><span>◈</span> Fornecedores</button>
+    <button class="nav-item" id="navRevenue"><span>$</span> Faturamento</button>
     <button class="nav-item" id="navDashboard"><span>▤</span> Análises</button>
     <div class="sidebar-footer"><span class="status-dot"></span> Dados armazenados neste computador</div>
   </aside>
@@ -128,6 +129,27 @@
       </section>
       <section class="supplier-detail hidden" id="supplierDetail"></section>
     </section>
+    <section class="content hidden" id="revenueSection">
+      <section class="panel revenue-panel">
+        <div class="panel-heading">
+          <div><h2>Quadro anual</h2><p>Faturamento, despesa e saldo de caixa, com a variação sobre o ano anterior.</p></div>
+          <div class="payment-filters">
+            <button type="button" class="button secondary" id="importRevenueButton">Importar planilha</button>
+            <select id="revenueYear" aria-label="Ano"></select>
+            <select id="revenueMonth" aria-label="Mês"></select>
+          </div>
+        </div>
+        <div class="revenue-scroll" id="revenueAnnual"></div>
+      </section>
+      <section class="panel revenue-panel">
+        <div class="panel-heading"><div><h2>Lançamento diário</h2><p>Digite o valor e pressione Enter ou Tab para salvar.</p></div></div>
+        <div class="revenue-scroll" id="revenueDaily"></div>
+      </section>
+      <section class="panel revenue-panel">
+        <div class="panel-heading"><div><h2>Acumulado do mês</h2><p id="revenueLegend"></p></div></div>
+        <div class="revenue-chart" id="revenueChart"></div>
+      </section>
+    </section>
   </main>
 
   <dialog id="invoiceDialog">
@@ -191,6 +213,8 @@
   </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="supplier-analysis.js"></script>
+  <script src="revenue.js"></script>
   <script src="renderer.js"></script>
+  <script src="revenue-view.js"></script>
 </body>
 </html>

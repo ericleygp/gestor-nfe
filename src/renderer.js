@@ -795,13 +795,16 @@ $('#supplierDetail').addEventListener('click', event => {
 });
 
 function showSection(section) {
-  const titles = { invoices: 'Notas fiscais', payments: 'Boletos e pagamentos', suppliers: 'Fornecedores' };
+  const titles = { invoices: 'Notas fiscais', payments: 'Boletos e pagamentos', suppliers: 'Fornecedores', revenue: 'Faturamento' };
   $('#invoiceSection').classList.toggle('hidden', section !== 'invoices');
   $('#paymentsSection').classList.toggle('hidden', section !== 'payments');
   $('#suppliersSection').classList.toggle('hidden', section !== 'suppliers');
   $('#navInvoices').classList.toggle('active', section === 'invoices');
   $('#navPayments').classList.toggle('active', section === 'payments');
   $('#navSuppliers').classList.toggle('active', section === 'suppliers');
+  $('#revenueSection').classList.toggle('hidden', section !== 'revenue');
+  $('#navRevenue').classList.toggle('active', section === 'revenue');
+  if (section === 'revenue') refreshRevenue().catch(error => toast(error.message, true));
   $('#navDashboard').classList.remove('active');
   $('#pageTitle').textContent = titles[section] || 'Notas fiscais';
   if (section === 'payments') refreshPayments().catch(error => toast(error.message, true));

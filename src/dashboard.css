@@ -57,3 +57,9 @@
 .price-up{color:#b42318;font-weight:700}.price-down{color:#2d875f;font-weight:700}
 .badge-paid{color:#2d875f;font-weight:700}.badge-pending{color:#b97831;font-weight:700}.badge-partial{color:#8a6d1c;font-weight:700}
 .detail-more{margin-top:8px}
+.revenue-panel{margin-bottom:20px;padding-bottom:14px}.revenue-scroll{overflow-x:auto;padding:0 19px}#revenueDaily{max-height:420px;overflow:auto}
+.revenue-table{border-collapse:collapse;width:100%;font-size:11px;color:#405047}.revenue-table th,.revenue-table td{padding:5px 7px;border-bottom:1px solid #edf0f3;text-align:right;white-space:nowrap}.revenue-table th:first-child,.revenue-table td:first-child{text-align:left}
+.revenue-table input{width:84px;border:1px solid #e3e8ed;border-radius:5px;padding:4px 6px;text-align:right;font:11px "DM Sans",sans-serif}.revenue-table.daily{max-width:520px}
+.revenue-year th{background:#f2f8f4;color:#21674f}.revenue-total td{font-weight:700}.revenue-delta td{font-size:10px;color:#8994a1}.up{color:#28764f}.down{color:#b3402f}
+.revenue-chart{padding:0 19px}.revenue-chart svg{width:100%;height:auto}.revenue-chart .axis{stroke:#e3e8ed}.revenue-chart polyline{fill:none;stroke-width:2.5}.line-current{stroke:#21674f}.line-previous{stroke:#d69b4c}
+.revenue-chart text{font-size:10px;fill:#8994a1;text-anchor:middle}.revenue-chart text.scale{text-anchor:start}.legend-current{color:#21674f}.legend-previous{color:#b07a2f}

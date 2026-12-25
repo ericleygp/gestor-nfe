@@ -108,6 +108,18 @@ const schema = `
     pay_today INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS revenue_daily (
+    day TEXT PRIMARY KEY,
+    cash_cents INTEGER,
+    card_cents INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS revenue_monthly (
+    month TEXT PRIMARY KEY,
+    cash_cents INTEGER,
+    card_cents INTEGER,
+    boleto_cents INTEGER,
+    other_cents INTEGER
+  );
   CREATE INDEX IF NOT EXISTS idx_dda_due_date ON dda_payments(due_date);
   CREATE INDEX IF NOT EXISTS idx_dda_business_key ON dda_payments(business_key);
   CREATE INDEX IF NOT EXISTS idx_pdf_payments_due_date ON pdf_payments(due_date);
@@ -781,6 +793,71 @@ class InvoiceDatabase {
     const value = String(dataUrl);
     if (!value.startsWith('data:image/png;base64,') || value.length > 600000) throw new Error('Imagem de logo inválida ou muito grande.');
     this.setSetting(`supplier_logo:${supplierKey}`, value);
+  }
+
+  getRevenue() {
+    return {
+      daily: queryAll(this.db, 'SELECT day, cash_cents, card_cents FROM revenue_daily ORDER BY day'),
+      monthly: queryAll(this.db, 'SELECT * FROM revenue_monthly ORDER BY month'),
+      // Pagos por mês do pagamento; despesa avulsa (sem PDF) entra em "Outros".
+      payments: queryAll(this.db, `
+        SELECT substr(paid_date, 1, 7) AS month,
+          SUM(CASE WHEN expense = 0 THEN amount_cents ELSE 0 END) AS boleto_cents,
+          SUM(CASE WHEN expense = 1 THEN amount_cents ELSE 0 END) AS expense_cents
+        FROM (
+          SELECT paid_date, amount_cents, 0 AS expense FROM invoice_payments
+          WHERE is_deleted = 0 AND in_payments_tab = 1 AND paid_date != ''
+          UNION ALL
+          SELECT paid_date, amount_cents, 0 FROM dda_payments
+          WHERE reconciliation_status IN ('added', 'review') AND paid_date != ''
+          UNION ALL
+          SELECT paid_date, amount_cents, CASE WHEN pdf_path = '' THEN 1 ELSE 0 END FROM pdf_payments
+          WHERE is_deleted = 0 AND paid_date != ''
+        )
+        GROUP BY month
+      `)
+    };
+  }
+
+  checkRevenueValue(value) {
+    if (value !== null && !(Number.isSafeInteger(value) && value >= 0)) throw new Error('Valor inválido.');
+  }
+
+  setRevenueDay(day, cashCents, cardCents) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day))) throw new Error('Data inválida.');
+    this.checkRevenueValue(cashCents);
+    this.checkRevenueValue(cardCents);
+    if (cashCents === null && cardCents === null) run(this.db, 'DELETE FROM revenue_daily WHERE day = ?', [day]);
+    else run(this.db, 'INSERT OR REPLACE INTO revenue_daily (day, cash_cents, card_cents) VALUES (?, ?, ?)', [day, cashCents, cardCents]);
+    this.save();
+  }
+
+  setRevenueOther(month, otherCents) {
+    if (!/^\d{4}-\d{2}$/.test(String(month))) throw new Error('Mês inválido.');
+    this.checkRevenueValue(otherCents);
+    run(this.db, `INSERT INTO revenue_monthly (month, other_cents) VALUES (?, ?)
+      ON CONFLICT(month) DO UPDATE SET other_cents = excluded.other_cents`, [month, otherCents]);
+    this.save();
+  }
+
+  // Só preenche o que está vazio: o que foi digitado no app nunca é sobrescrito.
+  importRevenue({ daily, monthly }) {
+    const before = queryAll(this.db, 'SELECT COUNT(*) AS total FROM revenue_daily')[0].total;
+    for (const row of daily) {
+      run(this.db, 'INSERT OR IGNORE INTO revenue_daily (day, cash_cents, card_cents) VALUES (?, ?, ?)',
+        [row.day, row.cash_cents, row.card_cents]);
+    }
+    for (const row of monthly) {
+      run(this.db, `INSERT INTO revenue_monthly (month, cash_cents, card_cents, boleto_cents, other_cents)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET
+          cash_cents = COALESCE(cash_cents, excluded.cash_cents),
+          card_cents = COALESCE(card_cents, excluded.card_cents),
+          boleto_cents = COALESCE(boleto_cents, excluded.boleto_cents),
+          other_cents = COALESCE(other_cents, excluded.other_cents)`,
+        [row.month, row.cash_cents, row.card_cents, row.boleto_cents, row.other_cents]);
+    }
+    this.save();
+    return { days: queryAll(this.db, 'SELECT COUNT(*) AS total FROM revenue_daily')[0].total - before, months: monthly.length };
   }
 
   getSetting(key) {
