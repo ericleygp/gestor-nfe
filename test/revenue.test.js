@@ -80,3 +80,14 @@ test('a partir de dezembro de 2026 boletos incluem as despesas avulsas, sem repe
   const month = rules.monthSummary(data, 2026, 12);
   assert.deepStrictEqual([month.boleto, month.other, month.expense], [570, 0, 570]);
 });
+
+test('outros gastos digitados em dezembro somam sem usar o valor da planilha', async () => {
+  const { InvoiceDatabase } = require('../src/database');
+  const folder = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'fat-'));
+  const database = await InvoiceDatabase.open(require('node:path').join(folder, 'notas.sqlite'));
+  database.importRevenue({ daily: [], monthly: [{ month: '2026-12', cash_cents: null, card_cents: null, boleto_cents: null, other_cents: 900 }] });
+  assert.strictEqual(rules.monthSummary(database.getRevenue(), 2026, 12).other, 0);
+  database.setRevenueOther('2026-12', 250);
+  assert.strictEqual(rules.monthSummary(database.getRevenue(), 2026, 12).other, 250);
+  database.close();
+});

@@ -195,7 +195,8 @@ class InvoiceDatabase {
       ['dda_payments', 'is_printed', 'INTEGER NOT NULL DEFAULT 0'],
       ['dda_payments', 'pay_today', 'INTEGER NOT NULL DEFAULT 0'],
       ['pdf_payments', 'is_printed', 'INTEGER NOT NULL DEFAULT 0'],
-      ['pdf_payments', 'pay_today', 'INTEGER NOT NULL DEFAULT 0']
+      ['pdf_payments', 'pay_today', 'INTEGER NOT NULL DEFAULT 0'],
+      ['revenue_monthly', 'extra_cents', 'INTEGER']
     ];
     for (const [table, column, definition] of columnsToAdd) {
       const columns = queryAll(this.db, `PRAGMA table_info(${table})`);
@@ -838,8 +839,10 @@ class InvoiceDatabase {
   setRevenueOther(month, otherCents) {
     if (!/^\d{4}-\d{2}$/.test(String(month))) throw new Error('Mês inválido.');
     this.checkRevenueValue(otherCents);
-    run(this.db, `INSERT INTO revenue_monthly (month, other_cents) VALUES (?, ?)
-      ON CONFLICT(month) DO UPDATE SET other_cents = excluded.other_cents`, [month, otherCents]);
+    // A partir de dez/2026 o valor digitado fica separado do que veio da planilha.
+    const column = month >= '2026-12' ? 'extra_cents' : 'other_cents';
+    run(this.db, `INSERT INTO revenue_monthly (month, ${column}) VALUES (?, ?)
+      ON CONFLICT(month) DO UPDATE SET ${column} = excluded.${column}`, [month, otherCents]);
     this.save();
   }
 

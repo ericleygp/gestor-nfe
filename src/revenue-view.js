@@ -63,7 +63,7 @@ function renderRevenueAnnual(year) {
     const empty = !item.revenue && !item.expense;
     return `<tr class="${Number($('#revenueMonth').value) === index + 1 ? 'selected' : ''}"><td><button type="button" class="month-link" data-month="${index + 1}">${revenueMonths[index]}</button>${running ? '<small class="badge">em andamento</small>' : ''}</td>
       <td>${value(item.cash)}</td><td>${value(item.card)}</td><td class="strong">${value(item.revenue)}</td><td>${item.revenue ? revenueTrend(item.revenue, previousSales) : ''}</td>
-      <td>${value(item.boleto)}</td><td>${item.month >= '2026-12' ? value(item.other) : revenueInput(item.other || null, `data-other="${item.month}" aria-label="Outros gastos"`)}</td><td class="strong">${value(item.expense)}</td>
+      <td>${value(item.boleto)}</td><td>${revenueInput(item.other || null, `data-other="${item.month}" aria-label="Outros gastos"`)}</td><td class="strong">${value(item.expense)}</td>
       <td>${empty ? '' : `<span class="pill ${item.balance >= 0 ? 'up' : 'down'}">${revenueReais(item.balance)}</span>`}</td></tr>`;
   }).join('');
   const sum = field => current.reduce((total, item) => total + item[field], 0);

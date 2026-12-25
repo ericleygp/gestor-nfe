@@ -14,7 +14,7 @@
     // A partir de dez/2026 "Boletos" é igual ao gráfico "Valores pagos por mês" (inclui despesas avulsas).
     const fromApp = key >= '2026-12';
     const boleto = fromApp ? (app.boleto_cents || 0) + (app.expense_cents || 0) : imported.boleto_cents ?? (app.boleto_cents || 0);
-    const other = fromApp ? 0 : imported.other_cents ?? (app.expense_cents || 0);
+    const other = fromApp ? imported.extra_cents || 0 : imported.other_cents ?? (app.expense_cents || 0);
     const revenue = cash + card;
     const expense = boleto + other;
     return { month: key, cash, card, revenue, boleto, other, expense, balance: revenue - expense };
