@@ -74,3 +74,8 @@ test('boleto do faturamento usa o mês do vencimento, não o do pagamento', asyn
   assert.deepStrictEqual(database.getRevenue().payments, [{ month: '2026-12', boleto_cents: 0, expense_cents: 500 }]);
   database.close();
 });
+
+test('outros gastos vêm das despesas avulsas do app a partir de dezembro de 2026', () => {
+  const data = { daily: [], monthly: [{ month: '2026-12', other_cents: 900 }], payments: [{ month: '2026-12', expense_cents: 70 }] };
+  assert.strictEqual(rules.monthSummary(data, 2026, 12).other, 70);
+});
