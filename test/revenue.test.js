@@ -41,7 +41,7 @@ test('resumo mensal soma o diário e usa pagamentos do app quando não há impor
     monthly: [], payments: [{ month: '2027-01', boleto_cents: 70, expense_cents: 30 }]
   };
   const month = rules.monthSummary(data, 2027, 1);
-  assert.deepStrictEqual([month.revenue, month.boleto, month.other, month.balance], [350, 70, 30, 250]);
+  assert.deepStrictEqual([month.revenue, month.boleto, month.other, month.balance], [350, 100, 0, 250]);
   assert.deepStrictEqual(rules.cumulative(data, 2027, 1).slice(0, 4), [null, 300, null, 350]);
   assert.strictEqual(rules.delta(150, 100), 0.5);
   assert.strictEqual(rules.delta(150, 0), null);
@@ -75,7 +75,8 @@ test('boleto do faturamento usa o mês do vencimento, não o do pagamento', asyn
   database.close();
 });
 
-test('outros gastos vêm das despesas avulsas do app a partir de dezembro de 2026', () => {
-  const data = { daily: [], monthly: [{ month: '2026-12', other_cents: 900 }], payments: [{ month: '2026-12', expense_cents: 70 }] };
-  assert.strictEqual(rules.monthSummary(data, 2026, 12).other, 70);
+test('a partir de dezembro de 2026 boletos incluem as despesas avulsas, sem repetir em outros', () => {
+  const data = { daily: [], monthly: [{ month: '2026-12', boleto_cents: 1, other_cents: 900 }], payments: [{ month: '2026-12', boleto_cents: 500, expense_cents: 70 }] };
+  const month = rules.monthSummary(data, 2026, 12);
+  assert.deepStrictEqual([month.boleto, month.other, month.expense], [570, 0, 570]);
 });

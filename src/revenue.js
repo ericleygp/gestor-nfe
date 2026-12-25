@@ -11,9 +11,10 @@
     const total = field => days.reduce((sum, row) => sum + (row[field] || 0), 0);
     const cash = days.length ? total('cash_cents') : imported.cash_cents || 0;
     const card = days.length ? total('card_cents') : imported.card_cents || 0;
-    // A partir de dez/2026 o boleto e os outros gastos vêm sempre dos pagamentos marcados no app.
-    const boleto = key >= '2026-12' ? app.boleto_cents || 0 : imported.boleto_cents ?? (app.boleto_cents || 0);
-    const other = key >= '2026-12' ? app.expense_cents || 0 : imported.other_cents ?? (app.expense_cents || 0);
+    // A partir de dez/2026 "Boletos" é igual ao gráfico "Valores pagos por mês" (inclui despesas avulsas).
+    const fromApp = key >= '2026-12';
+    const boleto = fromApp ? (app.boleto_cents || 0) + (app.expense_cents || 0) : imported.boleto_cents ?? (app.boleto_cents || 0);
+    const other = fromApp ? 0 : imported.other_cents ?? (app.expense_cents || 0);
     const revenue = cash + card;
     const expense = boleto + other;
     return { month: key, cash, card, revenue, boleto, other, expense, balance: revenue - expense };
