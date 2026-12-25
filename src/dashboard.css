@@ -57,9 +57,18 @@
 .price-up{color:#b42318;font-weight:700}.price-down{color:#2d875f;font-weight:700}
 .badge-paid{color:#2d875f;font-weight:700}.badge-pending{color:#b97831;font-weight:700}.badge-partial{color:#8a6d1c;font-weight:700}
 .detail-more{margin-top:8px}
-.revenue-panel{margin-bottom:20px;padding-bottom:14px}.revenue-scroll{overflow-x:auto;padding:0 19px}#revenueDaily{max-height:420px;overflow:auto}
-.revenue-table{border-collapse:collapse;width:100%;font-size:11px;color:#405047}.revenue-table th,.revenue-table td{padding:5px 7px;border-bottom:1px solid #edf0f3;text-align:right;white-space:nowrap}.revenue-table th:first-child,.revenue-table td:first-child{text-align:left}
-.revenue-table input{width:84px;border:1px solid #e3e8ed;border-radius:5px;padding:4px 6px;text-align:right;font:11px "DM Sans",sans-serif}.revenue-table.daily{max-width:520px}
-.revenue-year th{background:#f2f8f4;color:#21674f}.revenue-total td{font-weight:700}.revenue-delta td{font-size:10px;color:#8994a1}.up{color:#28764f}.down{color:#b3402f}
-.revenue-chart{padding:0 19px}.revenue-chart svg{width:100%;height:auto}.revenue-chart .axis{stroke:#e3e8ed}.revenue-chart polyline{fill:none;stroke-width:2.5}.line-current{stroke:#21674f}.line-previous{stroke:#d69b4c}
-.revenue-chart text{font-size:10px;fill:#8994a1;text-anchor:middle}.revenue-chart text.scale{text-anchor:start}.legend-current{color:#21674f}.legend-previous{color:#b07a2f}
+.revenue-panel{margin-bottom:18px;padding-bottom:14px}.revenue-scroll{overflow:auto;padding:0 19px}
+.revenue-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:16px}.revenue-toolbar .spacer{flex:1}.revenue-toolbar select{height:38px;padding:0 12px;border:1px solid #e3e8ed;border-radius:8px;background:#fff;color:#25332f;font:600 14px Manrope,sans-serif}
+.revenue-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:18px}.revenue-card{background:#fff;border:1px solid #e6ebf1;border-top:5px solid #c5ccd3;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.revenue-card span{font:700 13px Manrope,sans-serif;color:#687482}.revenue-card strong{font:800 28px Manrope,sans-serif;color:#25332f}.revenue-card small{font-size:11px;color:#8994a1}.revenue-card em{font-style:normal;font-size:12px;color:#405047;min-height:16px}
+.revenue-card.sales,.revenue-card.left{border-top-color:#2f8a62}.revenue-card.left{background:#f0f8f3}.revenue-card.left strong{color:#1f6b49}.revenue-card.spent{border-top-color:#d69b4c}.revenue-card.missing{border-top-color:#c2503f;background:#fdf2f0}.revenue-card.missing strong{color:#a53a2a}
+.revenue-columns{display:grid;grid-template-columns:minmax(380px,2fr) minmax(0,3fr);gap:18px;align-items:start}#revenueDaily{max-height:610px}
+.revenue-table{border-collapse:collapse;width:100%;font-size:12px;color:#405047}.revenue-table th,.revenue-table td{padding:7px 8px;border-bottom:1px solid #edf0f3;text-align:right;white-space:nowrap}.revenue-table th{position:sticky;top:0;z-index:1;background:#f2f8f4;color:#21674f;font-size:11px}.revenue-table th:first-child,.revenue-table td:first-child{text-align:left}
+.revenue-table input{width:88px;border:1px solid #dfe5ea;border-radius:6px;padding:6px 8px;text-align:right;font:12px "DM Sans",sans-serif;background:#fff}.revenue-table input:focus{outline:2px solid #2f8a62;border-color:transparent}
+.revenue-table tr.selected td{background:#fff8e6}.revenue-table tr.sunday td{color:#a5adb5;background:#fafbfc}.revenue-table .strong,.revenue-total td{font-weight:700}
+.month-link{border:0;background:none;padding:0;font:600 12px "DM Sans",sans-serif;color:#25332f;cursor:pointer}.month-link:hover{text-decoration:underline}.badge{margin-left:6px;padding:2px 6px;border-radius:10px;background:#ffedc2;color:#8a5a0c;font-size:9px;font-weight:700}
+.trend{font-weight:700}.up{color:#1f7a50}.down{color:#b3402f}.pill{display:inline-block;padding:3px 9px;border-radius:20px;font-weight:700}.pill.up{background:#eaf5ee}.pill.down{background:#fdecea}
+.revenue-chart{padding:0 14px}.revenue-chart svg{display:block;width:100%;height:auto}.revenue-chart .grid{stroke:#edf0f3}.revenue-chart polyline{fill:none;stroke-width:3;stroke-linejoin:round}.line-current{stroke:#2f8a62}.line-previous{stroke:#d69b4c;stroke-dasharray:6 4}
+.area-current{fill:#2f8a6220}.dot-current{fill:#2f8a62}.dot-previous{fill:#d69b4c}.bar-current{fill:#2f8a62}.bar-previous{fill:#e8c48f}
+.revenue-chart text{font-size:10px;fill:#8994a1;text-anchor:middle}.revenue-chart text.scale{text-anchor:end}.revenue-chart text.marked{fill:#25332f;font-weight:800}.legend-current{color:#2f8a62;font-weight:700}.legend-previous{color:#b07a2f;font-weight:700}
+@media(max-width:1200px){.revenue-columns{grid-template-columns:1fr}}@media(max-width:800px){.revenue-cards{grid-template-columns:1fr}}

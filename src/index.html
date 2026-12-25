@@ -130,24 +130,34 @@
       <section class="supplier-detail hidden" id="supplierDetail"></section>
     </section>
     <section class="content hidden" id="revenueSection">
-      <section class="panel revenue-panel">
-        <div class="panel-heading">
-          <div><h2>Quadro anual</h2><p>Faturamento, despesa e saldo de caixa, com a variação sobre o ano anterior.</p></div>
-          <div class="payment-filters">
-            <button type="button" class="button secondary" id="importRevenueButton">Importar planilha</button>
-            <select id="revenueYear" aria-label="Ano"></select>
-            <select id="revenueMonth" aria-label="Mês"></select>
-          </div>
+      <div class="revenue-toolbar">
+        <button type="button" class="button secondary" id="revenuePrevious" aria-label="Mês anterior">‹</button>
+        <select id="revenueMonth" aria-label="Mês"></select>
+        <select id="revenueYear" aria-label="Ano"></select>
+        <button type="button" class="button secondary" id="revenueNext" aria-label="Próximo mês">›</button>
+        <span class="spacer"></span>
+        <button type="button" class="button secondary" id="importRevenueButton">Importar planilha</button>
+      </div>
+      <div class="revenue-cards" id="revenueCards"></div>
+      <div class="revenue-columns">
+        <section class="panel revenue-panel">
+          <div class="panel-heading"><div><h2>Anote as vendas do dia</h2><p>Digite o valor e aperte Enter ou Tab. Salva sozinho.</p></div></div>
+          <div class="revenue-scroll" id="revenueDaily"></div>
+        </section>
+        <div>
+          <section class="panel revenue-panel">
+            <div class="panel-heading"><div><h2>Como o mês está indo</h2><p id="revenueLegend"></p></div></div>
+            <div class="revenue-chart" id="revenueChart"></div>
+          </section>
+          <section class="panel revenue-panel">
+            <div class="panel-heading"><div><h2>Vendas mês a mês</h2><p id="revenueBarsLegend"></p></div></div>
+            <div class="revenue-chart" id="revenueBars"></div>
+          </section>
         </div>
+      </div>
+      <section class="panel revenue-panel">
+        <div class="panel-heading"><div><h2>Resumo do ano</h2><p>Vendas menos gastos é o que sobrou. Clique no nome do mês para ver os dias.</p></div></div>
         <div class="revenue-scroll" id="revenueAnnual"></div>
-      </section>
-      <section class="panel revenue-panel">
-        <div class="panel-heading"><div><h2>Lançamento diário</h2><p>Digite o valor e pressione Enter ou Tab para salvar.</p></div></div>
-        <div class="revenue-scroll" id="revenueDaily"></div>
-      </section>
-      <section class="panel revenue-panel">
-        <div class="panel-heading"><div><h2>Acumulado do mês</h2><p id="revenueLegend"></p></div></div>
-        <div class="revenue-chart" id="revenueChart"></div>
       </section>
     </section>
   </main>

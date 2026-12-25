@@ -46,3 +46,12 @@ test('resumo mensal soma o diário e usa pagamentos do app quando não há impor
   assert.strictEqual(rules.delta(150, 100), 0.5);
   assert.strictEqual(rules.delta(150, 0), null);
 });
+
+test('mês em andamento compara vendas até o mesmo dia do ano anterior', () => {
+  const data = {
+    daily: [{ day: '2026-12-02', cash_cents: 300 }, { day: '2025-12-01', cash_cents: 100 }, { day: '2025-12-20', cash_cents: 900 }],
+    monthly: [], payments: []
+  };
+  assert.strictEqual(rules.monthComparison(data, 2026, 12, new Date(2026, 11, 25)).previousSales, 100);
+  assert.strictEqual(rules.monthComparison(data, 2026, 12, new Date(2027, 0, 5)).previousSales, 1000);
+});

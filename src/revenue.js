@@ -35,7 +35,22 @@
     });
   }
 
-  const api = { monthSummary, yearSummary, cumulative, delta };
+  // Mês em andamento compara as vendas só até o mesmo dia do ano anterior.
+  function monthComparison(data, year, month, today) {
+    const current = monthSummary(data, year, month);
+    const previous = monthSummary(data, year - 1, month);
+    const running = today.getFullYear() === year && today.getMonth() + 1 === month;
+    const days = cumulative(data, year, month);
+    const lastDay = days.reduce((found, value, index) => (value !== null ? index + 1 : found), 0);
+    let previousSales = previous.revenue;
+    if (running && lastDay) {
+      const before = cumulative(data, year - 1, month).slice(0, lastDay).filter(value => value !== null);
+      previousSales = before.length ? before[before.length - 1] : 0;
+    }
+    return { current, previous, running, lastDay, previousSales };
+  }
+
+  const api = { monthSummary, yearSummary, cumulative, delta, monthComparison };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.revenueRules = api;
 })(this);
