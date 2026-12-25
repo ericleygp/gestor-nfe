@@ -799,19 +799,22 @@ class InvoiceDatabase {
     return {
       daily: queryAll(this.db, 'SELECT day, cash_cents, card_cents FROM revenue_daily ORDER BY day'),
       monthly: queryAll(this.db, 'SELECT * FROM revenue_monthly ORDER BY month'),
-      // Pagos por mês do pagamento; despesa avulsa (sem PDF) entra em "Outros".
+      // Mesmo critério do gráfico "Valores pagos por mês": mês do vencimento (sem vencimento: emissão da nota).
+      // Despesa avulsa (sem PDF) entra em "Outros".
       payments: queryAll(this.db, `
-        SELECT substr(paid_date, 1, 7) AS month,
+        SELECT month,
           SUM(CASE WHEN expense = 0 THEN amount_cents ELSE 0 END) AS boleto_cents,
           SUM(CASE WHEN expense = 1 THEN amount_cents ELSE 0 END) AS expense_cents
         FROM (
-          SELECT paid_date, amount_cents, 0 AS expense FROM invoice_payments
-          WHERE is_deleted = 0 AND in_payments_tab = 1 AND paid_date != ''
+          SELECT substr(CASE WHEN length(payment.due_date) = 0 THEN invoice.issue_date ELSE payment.due_date END, 1, 7) AS month,
+            payment.amount_cents, 0 AS expense
+          FROM invoice_payments AS payment JOIN invoices AS invoice ON invoice.access_key = payment.access_key
+          WHERE payment.is_deleted = 0 AND payment.in_payments_tab = 1 AND payment.paid_date != ''
           UNION ALL
-          SELECT paid_date, amount_cents, 0 FROM dda_payments
+          SELECT substr(due_date, 1, 7), amount_cents, 0 FROM dda_payments
           WHERE reconciliation_status IN ('added', 'review') AND paid_date != ''
           UNION ALL
-          SELECT paid_date, amount_cents, CASE WHEN pdf_path = '' THEN 1 ELSE 0 END FROM pdf_payments
+          SELECT substr(due_date, 1, 7), amount_cents, CASE WHEN pdf_path = '' THEN 1 ELSE 0 END FROM pdf_payments
           WHERE is_deleted = 0 AND paid_date != ''
         )
         GROUP BY month

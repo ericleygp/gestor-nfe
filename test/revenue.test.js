@@ -65,3 +65,12 @@ test('boleto vem do app a partir de dezembro de 2026', () => {
   assert.strictEqual(rules.monthSummary(data, 2026, 11).boleto, 500);
   assert.strictEqual(rules.monthSummary(data, 2026, 12).boleto, 70);
 });
+
+test('boleto do faturamento usa o mês do vencimento, não o do pagamento', async () => {
+  const { InvoiceDatabase } = require('../src/database');
+  const folder = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'fat-'));
+  const database = await InvoiceDatabase.open(require('node:path').join(folder, 'notas.sqlite'));
+  database.addExpense({ description: 'Teste', amountCents: 500, dueDate: '2026-12-30', paid: true, paidDate: '2027-01-02' });
+  assert.deepStrictEqual(database.getRevenue().payments, [{ month: '2026-12', boleto_cents: 0, expense_cents: 500 }]);
+  database.close();
+});
